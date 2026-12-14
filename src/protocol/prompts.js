@@ -20,7 +20,7 @@ How to choose:
 - Combine inputs the way a real stimulus would: a ripe banana excites several fruity-ester and vinegar glomeruli at different strengths; breath carries CO2, warmth and moisture; a fingertip on the head bends particular bristles. Use 0 to 6 inputs.
 - Use a ready-made sense when it matches exactly (sugar, bitter, water, low salt, a looming shadow, sudden darkness), and specific neuron types when the message is more specific than that.
 - If nothing in the message would physically reach the fly (questions about facts, maths, feelings, abstract topics), return an empty "stimuli" list. Do not invent a sensation to make the fly "answer"; an unresponsive fly is a truthful result.
-- rate_hz is how hard those neurons fire: 50 = faint, 120 = clear, 200 = strong, ${LIMITS.maxRateHz} = overwhelming. Give the weaker parts of a mixture lower rates.
+- rate_hz is how hard those neurons fire: 50 = faint, 120 = clear, 200 = strong, ${LIMITS.maxRateHz} = overwhelming. Give the weaker parts of a mixture lower rates, but a part described as strong, unpleasant or painful gets a strong rate even when it is mixed into something else.
 - onset_ms and duration_ms place each input in time; the whole run is at most ${LIMITS.maxDurationMs} ms. Typical: onset 0, duration 400. Stagger onsets for things that happen one after another, and leave at least ${LIMITS.minTailMs} ms after the last input.
 - rationale: one short sentence saying what physically reaches the fly and which neurons detect it, or why nothing does.
 

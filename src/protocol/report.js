@@ -6,7 +6,7 @@ export const RATE_FLOOR = 10; // Hz: a readout's reference rate is never below t
 const RUNAWAY_SPIKES_PER_S = 3000; // downstream spikes/s still firing >= 100 ms after all input stopped
 
 export const BEHAVIOURS = [
-  { key: 'feed', label: 'Extend proboscis / feed', from: ['mn9', 'proboscis'] },
+  { key: 'feed', label: 'Extend proboscis / feed', from: ['mn9'] },
   { key: 'escape', label: 'Escape jump', from: ['gf', 'escape_dn'] },
   { key: 'groom', label: 'Groom antennae', from: ['groom_dn'] },
   { key: 'walk_forward', label: 'Walk forward', from: ['walk_fwd'] },
@@ -15,7 +15,7 @@ export const BEHAVIOURS = [
 ];
 
 export const FEELINGS = [
-  { key: 'appetite', label: 'Appetite', from: ['mn9', 'proboscis'], about: 'feeding motor drive' },
+  { key: 'appetite', label: 'Appetite', from: ['mn9'], about: 'feeding motor drive (MN9)' },
   { key: 'alarm', label: 'Alarm', from: ['gf', 'escape_dn', 'walk_back', 'temp_dn'], about: 'escape and avoidance drive (escape jump, backing up, turning away from heat or cold)' },
   { key: 'irritation', label: 'Irritation', from: ['groom_dn'], about: 'grooming drive' },
   { key: 'reward', label: 'Reward', from: ['pam'], about: 'PAM dopamine (reward teaching signal)' },

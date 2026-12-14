@@ -120,6 +120,10 @@ for (const model of ['stabilized', 'adaptive', 'shiu2024']) {
     assert.ok(drive(wind, 'groom') > 0.5);
     const bitter = run('bitter');
     assert.ok(drive(bitter, 'feed') < 0.15, 'bitter -> no feeding');
+    const sour = simulate(model, [{ channel: 'sugar', rate_hz: 150, duration_ms: 400 }, { channel: 'bitter', rate_hz: 150, duration_ms: 400 }], 550, 7).report;
+    assert.ok(drive(sour, 'feed') < 0.25 && drive(sour, 'feed') <= 0.4 * drive(sugar, 'feed'), `sugar spoiled by bitter or acid -> feeding collapses (drive ${drive(sour, 'feed')})`);
+    // In the adaptive model bitter's veto is weaker (its inhibitory neurons adapt too): a few MN9 spikes remain.
+    if (model !== 'adaptive') assert.notEqual(sour.mood, 'hungry');
     if (model === 'shiu2024') return;
     for (const channel of ['heat', 'cold']) {
       const r = run(channel);

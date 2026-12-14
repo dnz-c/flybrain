@@ -32,7 +32,7 @@
    "key": "bitter",
    "label": "Bitter taste",
    "sense": "taste",
-   "about": "Labellar bitter GRNs (Shiu et al. 2024). Bitter or toxic food such as caffeine or quinine.",
+   "about": "Labellar bitter GRNs (Shiu et al. 2024). Bitter or harmful food: caffeine, quinine, and acids (sour or spoiled food), which flies sense mainly through these neurons; acids also weaken the sugar neurons' response (Charlu et al. 2013).",
    "idx": [
     51269,
     55,
@@ -6368,9 +6368,9 @@
   },
   {
    "key": "proboscis",
-   "label": "Proboscis & ingestion motor neurons",
-   "role": "feed",
-   "about": "All brain motor neurons for the proboscis, ingestion and the pharynx.",
+   "label": "Proboscis & pharynx motor neurons",
+   "role": "motor",
+   "about": "All brain motor neurons of the proboscis and pharynx. Sugar drives many of them. In the model, bitter silences the proboscis-extension neurons but barely changes the pharyngeal pump neurons, so this group is reported but does not count as feeding: the feed drive follows MN9.",
    "idx": [
     4353,
     9652,
