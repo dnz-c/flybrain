@@ -7,6 +7,13 @@ export const MODELS = {
     signFix: true,
     sensoryDepression: false,
   },
+  adaptive: {
+    label: 'Stabilized + adaptation',
+    about: 'The stabilized model plus spike-frequency adaptation in central neurons: every spike adds 2 mV of adaptation that decays with a 100 ms time constant, so a neuron that keeps firing slows down. Sensory neurons do not adapt, so an input fires at the rate asked for. This was the weakest adaptation that stopped the self-sustaining loop for every smell, temperature and humidity input we tested (runaway in 5 of 194 sensory types instead of 12, and those die out within 300 ms). Feeding, escape, grooming and turning still respond, at lower firing rates than the stabilized model.',
+    params: { U: 0.25, trec: 50, da: 2, taua: 100 },
+    signFix: true,
+    sensoryDepression: false,
+  },
   shiu2024: {
     label: 'Shiu et al. 2024 (original)',
     about: 'The published model exactly: leaky integrate-and-fire neurons, synapse signs from predicted neurotransmitters, no adaptation or depression. Reproduces the paper (sugar drives MN9, looming drives the giant fiber), but olfactory and thermal inputs push it into a self-sustaining, seizure-like state.',
@@ -21,11 +28,14 @@ export const DEFAULT_MODEL = 'stabilized';
 export function modelSetup(key, neurons) {
   const m = MODELS[key];
   if (!m) throw new Error(`unknown model ${key}`);
-  let depresses = null;
-  if (!m.sensoryDepression) {
-    const sc = neurons.meta.dict.super_class;
-    depresses = new Uint8Array(neurons.meta.n);
-    for (let i = 0; i < depresses.length; i++) depresses[i] = sc[neurons.superClass[i]].startsWith('sensory') ? 0 : 1;
-  }
-  return { params: m.params, signFlip: m.signFix ? neurons.signFlip : null, depresses };
+  // Central (non-sensory) neurons: the ones that depress and adapt, so a sensory input fires at the rate asked for.
+  const sc = neurons.meta.dict.super_class;
+  const central = new Uint8Array(neurons.meta.n);
+  for (let i = 0; i < central.length; i++) central[i] = sc[neurons.superClass[i]].startsWith('sensory') ? 0 : 1;
+  return {
+    params: m.params,
+    signFlip: m.signFix ? neurons.signFlip : null,
+    depresses: m.sensoryDepression ? null : central,
+    adapts: m.params.da > 0 ? central : null,
+  };
 }

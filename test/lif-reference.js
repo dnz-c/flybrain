@@ -54,6 +54,7 @@ export class Brain {
     this.x = new Float32Array(n); // synaptic resource left after the last spike
     this.lastSpike = new Int32Array(n);
     this.depresses = new Uint8Array(n).fill(1); // which neurons' output synapses depress (when U > 0)
+    this.adapts = new Uint8Array(n).fill(1); // which neurons adapt (when da > 0)
     this.refUntil = new Int32Array(n); // first step at which the neuron is no longer refractory
     this.rfcSteps = new Int32Array(n);
     this.isActive = new Uint8Array(n);
@@ -66,10 +67,11 @@ export class Brain {
   }
 
   // Model variant: params plus optional per-neuron sign flips (Uint8Array, 1 = flip) and depression mask.
-  setModel({ params = {}, signFlip = null, depresses = null } = {}) {
+  setModel({ params = {}, signFlip = null, depresses = null, adapts = null } = {}) {
     this.setParams(params);
     for (let i = 0; i < this.n; i++) this.baseMult[i] = signFlip && signFlip[i] ? -1 : 1;
     if (depresses) this.depresses.set(depresses); else this.depresses.fill(1);
+    if (adapts) this.adapts.set(adapts); else this.adapts.fill(1);
     return this;
   }
 
@@ -130,7 +132,7 @@ export class Brain {
     const { offsets, targets, weights } = this.conn;
     const { ag, am, bg, aa, ba, uth, urst, wpoi } = this;
     const wsyn = this.p.wsyn, da = this.p.da, U = this.p.U, xrec = this.p.dt / this.p.trec;
-    const { x, lastSpike, depresses } = this;
+    const { x, lastSpike, depresses, adapts } = this;
     const D = ring.length;
     const end = Math.min(this.totalSteps, this.step + steps);
     const rng = this.rng;
@@ -193,7 +195,7 @@ export class Brain {
           const xi = 1 - (1 - x[i]) * Math.exp((lastSpike[i] - t) * xrec);
           out.sc[k] = xi; x[i] = xi * (1 - U); lastSpike[i] = t;
         } else out.sc[k] = 1;
-        u[i] = urst; g[i] = 0; a[i] += da; refUntil[i] = t + (rfcSteps[i] || 1);
+        u[i] = urst; g[i] = 0; if (adapts[i]) a[i] += da; refUntil[i] = t + (rfcSteps[i] || 1);
         counts[i]++;
         this.pushSpike(i);
       }

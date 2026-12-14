@@ -55,6 +55,7 @@ export class Brain {
     this.x = new Float32Array(n); // synaptic resource left after the last spike
     this.lastSpike = new Int32Array(n);
     this.depresses = new Uint8Array(n).fill(1); // which neurons' output synapses depress (when U > 0)
+    this.adapts = new Uint8Array(n).fill(1); // which neurons adapt (when da > 0)
     this.refUntil = new Int32Array(n); // first step at which the neuron is no longer refractory
     this.rfcSteps = new Int32Array(n);
     this.pinned = new Uint8Array(n); // stimulated neurons: always stepped
@@ -68,10 +69,11 @@ export class Brain {
   }
 
   // Model variant: params plus optional per-neuron sign flips (Uint8Array, 1 = flip) and depression mask.
-  setModel({ params = {}, signFlip = null, depresses = null } = {}) {
+  setModel({ params = {}, signFlip = null, depresses = null, adapts = null } = {}) {
     this.setParams(params);
     for (let i = 0; i < this.n; i++) this.baseMult[i] = signFlip && signFlip[i] ? -1 : 1;
     if (depresses) this.depresses.set(depresses); else this.depresses.fill(1);
+    if (adapts) this.adapts.set(adapts); else this.adapts.fill(1);
     return this;
   }
 
@@ -132,7 +134,7 @@ export class Brain {
 
   // Advance up to `steps` time steps. Returns the number taken.
   advance(steps) {
-    const { u, g, a, last, refUntil, rfcSteps, pinned, isHot, hot, counts, mult, ring, x, lastSpike, depresses } = this;
+    const { u, g, a, last, refUntil, rfcSteps, pinned, isHot, hot, counts, mult, ring, x, lastSpike, depresses, adapts } = this;
     const { offsets, targets, weights } = this.conn;
     const { AM, AG, AA, BG, BA, KMAX, uth, urst, wpoi } = this;
     const am = AM[1], ag = AG[1], aa = AA[1], bg = BG[1], ba = BA[1];
@@ -211,7 +213,7 @@ export class Brain {
           const xi = 1 - (1 - x[i]) * Math.exp((lastSpike[i] - t) * xrec);
           out.sc[k] = xi; x[i] = xi * (1 - U); lastSpike[i] = t;
         } else out.sc[k] = 1;
-        u[i] = urst; g[i] = 0; a[i] += da; refUntil[i] = t + (rfcSteps[i] || 1);
+        u[i] = urst; g[i] = 0; if (adapts[i]) a[i] += da; refUntil[i] = t + (rfcSteps[i] || 1);
         counts[i]++;
         if (this.nSpikes === this.spikes.length) { const b = new Int32Array(this.spikes.length * 2); b.set(this.spikes); this.spikes = b; }
         this.spikes[this.nSpikes++] = i;

@@ -157,7 +157,7 @@ function buildMcp() {
       })).max(LIMITS.maxStimuli),
       duration_ms: z.number().positive().max(LIMITS.maxDurationMs).optional().describe('total simulated time; at least 150 ms after the last stimulus is always added'),
       seed: z.number().int().optional().describe('random seed for the Poisson input; the same seed gives identical spikes'),
-      model: z.enum(Object.keys(MODELS)).optional().describe(`"stabilized" (default) or "shiu2024" (the published model, prone to runaway activity for smells and temperature)`),
+      model: z.enum(Object.keys(MODELS)).optional().describe(`"stabilized" (default), "adaptive" (stabilized plus spike-frequency adaptation: no runaway, lower firing rates) or "shiu2024" (the published model, prone to runaway activity for smells and temperature)`),
     },
     annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
   }, async args => {

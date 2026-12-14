@@ -11,12 +11,12 @@ export const BEHAVIOURS = [
   { key: 'groom', label: 'Groom antennae', from: ['groom_dn'] },
   { key: 'walk_forward', label: 'Walk forward', from: ['walk_fwd'] },
   { key: 'back_up', label: 'Back away', from: ['walk_back'] },
-  { key: 'turn', label: 'Turn', from: ['steer'] },
+  { key: 'turn', label: 'Turn', from: ['steer', 'temp_dn'] },
 ];
 
 export const FEELINGS = [
   { key: 'appetite', label: 'Appetite', from: ['mn9', 'proboscis'], about: 'feeding motor drive' },
-  { key: 'alarm', label: 'Alarm', from: ['gf', 'escape_dn', 'walk_back'], about: 'escape and avoidance drive' },
+  { key: 'alarm', label: 'Alarm', from: ['gf', 'escape_dn', 'walk_back', 'temp_dn'], about: 'escape and avoidance drive (escape jump, backing up, turning away from heat or cold)' },
   { key: 'irritation', label: 'Irritation', from: ['groom_dn'], about: 'grooming drive' },
   { key: 'reward', label: 'Reward', from: ['pam'], about: 'PAM dopamine (reward teaching signal)' },
   { key: 'punishment', label: 'Punishment', from: ['ppl1'], about: 'PPL1 dopamine (punishment teaching signal)' },

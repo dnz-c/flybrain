@@ -2,6 +2,7 @@
 // fades with a calcium-like decay; stimulated sensory inputs glow magenta.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { placeLabel } from './labels.js';
 
 const COLORS = {
   base: new THREE.Color('#8c96a3'),
@@ -12,7 +13,8 @@ const COLORS = {
 const vertexShader = /* glsl */ `
   attribute float aLast;
   attribute float aKind;   // 0 neuron, 1 stimulated input, 3 hidden (no position)
-  uniform float uTime, uDecay, uSize, uPixelRatio, uBaseAlpha;
+  attribute float aSum;    // 0-1: how much the neuron fired over the whole run (0 = not at all)
+  uniform float uTime, uDecay, uSize, uPixelRatio, uBaseAlpha, uSummary;
   uniform vec3 uBase, uFire, uStim;
   varying vec3 vColor;
   void main() {
@@ -20,6 +22,7 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     float dt = uTime - aLast;
     float glow = dt >= 0.0 ? exp(-dt / uDecay) : 0.0;
+    glow = max(glow, uSummary * aSum); // after a run: everything that fired stays lit
     vec3 fire = aKind > 0.5 ? uStim : uFire;
     vColor = uBase * uBaseAlpha + fire * (glow * 1.7);
     gl_PointSize = aKind > 2.5 ? 0.0 : uSize * (1.0 + 2.2 * glow) * uPixelRatio * (1100.0 / max(1.0, -mv.z));
@@ -35,7 +38,6 @@ const fragmentShader = /* glsl */ `
   }`;
 
 
-const LABEL_H = 19; // px between stacked labels (a label is ~18 px tall)
 export class BrainView {
   constructor(container, neurons) {
     this.container = container;
@@ -44,6 +46,8 @@ export class BrainView {
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setClearColor(0x0c0d0f, 1);
     container.appendChild(renderer.domElement);
+    renderer.domElement.addEventListener('webglcontextlost', () => this.onContextLost?.());
+    renderer.domElement.addEventListener('webglcontextrestored', () => this.onContextRestored?.());
     this.renderer = renderer;
 
     this.scene = new THREE.Scene();
@@ -59,13 +63,16 @@ export class BrainView {
     for (let i = 0; i < this.n; i++) if (!neurons.hasPos[i]) this.kind[i] = 3;
     this.lastAttr = new THREE.BufferAttribute(this.last, 1).setUsage(THREE.DynamicDrawUsage);
     this.kindAttr = new THREE.BufferAttribute(this.kind, 1);
+    this.sum = new Float32Array(this.n);
+    this.sumAttr = new THREE.BufferAttribute(this.sum, 1);
     geo.setAttribute('aLast', this.lastAttr);
     geo.setAttribute('aKind', this.kindAttr);
+    geo.setAttribute('aSum', this.sumAttr);
     geo.computeBoundingSphere();
     this.geo = geo;
 
     this.uniforms = {
-      uTime: { value: 0 }, uDecay: { value: 20 }, uSize: { value: 1.6 },
+      uTime: { value: 0 }, uDecay: { value: 20 }, uSize: { value: 1.6 }, uSummary: { value: 0 },
       uPixelRatio: { value: renderer.getPixelRatio() }, uBaseAlpha: { value: 0.13 },
       uBase: { value: COLORS.base }, uFire: { value: COLORS.fire }, uStim: { value: COLORS.stim },
     };
@@ -145,6 +152,17 @@ export class BrainView {
 
   setTime(t, decayMs) { this.uniforms.uTime.value = t; this.uniforms.uDecay.value = decayMs; }
 
+  // The whole run's activity, shown once the replay reaches the end: every neuron that fired is lit, from
+  // dim (one spike) to full (100 Hz or more over the run), on a log scale.
+  setSummary(counts, durationMs) {
+    const s = this.sum, perHz = 1000 / durationMs, top = Math.log1p(100);
+    for (let i = 0; i < this.n; i++) s[i] = counts[i] ? 0.35 + 0.65 * Math.min(1, Math.log1p(counts[i] * perHz) / top) : 0;
+    this.sumAttr.needsUpdate = true;
+  }
+
+  // 0 = live replay only, 1 = the run summary fully shown.
+  setSummaryMix(v) { this.uniforms.uSummary.value = v; }
+
   // Labels anchored to 3D points: [{ text, pos: [x,y,z], kind: 'stim'|'readout' }]
   setLabels(list) {
     this.labelLayer.replaceChildren();
@@ -168,7 +186,8 @@ export class BrainView {
     for (const h of hits) {
       if (this.kind[h.index] === 3) continue;
       // Prefer a neuron that is glowing right now; otherwise the nearest one along the ray.
-      const glow = this.uniforms.uTime.value - this.last[h.index] < this.uniforms.uDecay.value * 3;
+      const glow = this.uniforms.uTime.value - this.last[h.index] < this.uniforms.uDecay.value * 3
+        || (this.uniforms.uSummary.value > 0.5 && this.sum[h.index] > 0);
       if (!best || (glow && !best.glow)) best = { index: h.index, glow };
       if (best.glow) break;
     }
@@ -196,13 +215,7 @@ export class BrainView {
         l.el.style.display = show ? '' : 'none';
         if (!show) continue;
         if (!l.w) l.w = l.el.offsetWidth;
-        const x = ((v.x + 1) / 2) * w;
-        let y = ((1 - v.y) / 2) * h;
-        for (let k = 0; k < placed.length; k++) {
-          const p = placed[k];
-          if (x < p.x + p.w && p.x < x + l.w && Math.abs(y - p.y) < LABEL_H) { y = p.y + LABEL_H; k = -1; }
-        }
-        placed.push({ x, y, w: l.w || 80 });
+        const { x, y } = placeLabel(placed, ((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h, l.w || 80);
         l.el.style.transform = `translate(${x}px, ${y}px)`;
       }
     }

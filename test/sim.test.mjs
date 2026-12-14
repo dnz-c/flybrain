@@ -101,3 +101,46 @@ test('benchmark: ms per simulated second', () => {
     console.log(`  ${model}/${channel}: ${Date.now() - t} ms per simulated second`);
   }
 });
+
+// The reflexes the brain's wiring supports, which every model has to produce. Each sense must drive its own
+// behaviour more than any other. Temperature is left out for the published model: there it runs away.
+const top = rep => [...rep.behaviours].sort((a, b) => b.drive - a.drive)[0];
+const drive = (rep, key) => rep.behaviours.find(b => b.key === key).drive;
+for (const model of ['stabilized', 'adaptive', 'shiu2024']) {
+  test(`reflexes: ${model}`, () => {
+    const run = (channel, ms = 400) => simulate(model, [{ channel, rate_hz: 150, duration_ms: ms }], ms + 150, 7).report;
+    const sugar = run('sugar');
+    assert.equal(top(sugar).key, 'feed', 'sugar -> extend the proboscis');
+    assert.ok(drive(sugar, 'feed') > 0.5);
+    const looming = run('looming');
+    assert.equal(top(looming).key, 'escape', 'looming shadow -> escape');
+    assert.ok(drive(looming, 'escape') > 0.5);
+    const wind = run('wind');
+    assert.equal(top(wind).key, 'groom', 'wind on the antennae -> groom');
+    assert.ok(drive(wind, 'groom') > 0.5);
+    const bitter = run('bitter');
+    assert.ok(drive(bitter, 'feed') < 0.15, 'bitter -> no feeding');
+    if (model === 'shiu2024') return;
+    for (const channel of ['heat', 'cold']) {
+      const r = run(channel);
+      assert.equal(r.runaway.detected, false, `${channel} settles`);
+      assert.equal(top(r).key, 'turn', `${channel} -> turn away (DNb05)`);
+      assert.ok(drive(r, 'turn') > 0.25);
+      assert.equal(r.mood, 'alarmed');
+    }
+  });
+}
+
+test('adaptive model: smells and humidity that run away in the stabilized model settle', () => {
+  for (const channel of ['vinegar', 'co2']) {
+    const r = simulate('adaptive', [{ channel, rate_hz: 150, duration_ms: 400 }], 700, 7).report;
+    assert.equal(r.runaway.detected, false, `${channel} settles`);
+  }
+  for (const sense of ['ORN_DC1', 'ORN_VA2', 'TRN_VP1m', 'HRN_VP4']) {
+    const { program } = validateProgram({ stimuli: [{ sense, rate_hz: 150, duration_ms: 400 }], duration_ms: 700 }, groups, neurons);
+    brain.setModel(modelSetup('adaptive', neurons));
+    const result = brain.runAll({ stimuli: toEngineStimuli(program, groups, neurons), durationMs: program.duration_ms, seed: 7 });
+    const rep = buildReport({ result, program, groups, neurons, modelKey: 'adaptive', calibration: groups.calibration });
+    assert.equal(rep.runaway.detected, false, `${sense} settles`);
+  }
+});

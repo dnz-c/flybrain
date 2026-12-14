@@ -39,11 +39,11 @@ Open **http://127.0.0.1:5173**. The connectome (about 35 MB, already built and i
 | Front · Top · Side · 3/4 | jump to a camera preset |
 | Click a neuron | see its cell type, class, transmitter, spike count and FlyWire root id (with a link to Codex), and activate it or its cell type |
 | Play bar and speed (0.05×–1×) | replay a run slowly, or scrub through it |
-| Brain model (header) | switch between the stabilized model and the original Shiu et al. 2024 model |
+| Brain model (header) | switch between the stabilized model, the stabilized model with adaptation, and the original Shiu et al. 2024 model |
 
 **Senses and direct activation.** The ready-made senses and the sensory neuron types drive the fly's own sensory neurons, as the world would. Direct activation is different: it switches on any other neurons you pick with Poisson input, skipping the senses, like the optogenetic activation experiments in Shiu et al. The report and the replay mark these inputs as *direct*. "Ask the fly" only ever uses senses (the LLM may choose any sensory neuron type, but nothing deeper), because the LLM stands in for the world, not for an experimenter: if it could fire the reward neurons itself, the brain would no longer be the one answering.
 
-The meters show "feelings" and behaviour drives over the last 50 ms while a run replays, then the run summary. The raster shows every spike of the stimulated inputs and the readout neurons.
+While a run replays, a neuron glows briefly each time it spikes, and the meters show "feelings" and behaviour drives over the last 50 ms. When the replay reaches the end, the view switches to the run summary. Every neuron that fired during the run stays lit, brighter the more it fired, and the meters show the whole run. Scrub back or press play to return to the replay. The raster shows every spike of the stimulated inputs and the readout neurons.
 
 ## Connect an LLM
 
@@ -84,7 +84,7 @@ claude mcp add --transport http flybrain http://127.0.0.1:8787/mcp
 
 | Tool | What it does |
 |---|---|
-| `list_sensory_channels` | the 13 ready-made senses, every sensory neuron type (with what it detects), the readout groups, and the two model versions |
+| `list_sensory_channels` | the 13 ready-made senses, every sensory neuron type (with what it detects), the readout groups, and the three model versions |
 | `stimulate_fly` | runs a stimulus program and returns the measured brain report. Each stimulus targets a sense (`channel`), a whole FlyWire cell type (`cell_type`) or individual neurons (`root_ids`, as strings) |
 | `silence_neurons` | in-silico lesions, as in Shiu et al.: zero the outputs of cell types or groups for later runs |
 | `find_neurons` | searches the FlyWire annotations (e.g. `DNp01`, `PAM`, `Kenyon`) |
@@ -131,7 +131,8 @@ To rebuild the data from scratch, run `npm run fetch-data && npm run data && npm
 - **"Could not reach http://localhost:11434…"**: Ollama is blocking the page (CORS). Set `OLLAMA_ORIGINS` or use *Route calls through the local FlyBrain server* (needs `npm run serve`).
 - **`npm run serve` says the page hasn't been built**: run `npm run build` first.
 - **Port in use**: `PORT=8788 npm run serve`. For the dev server, `npx vite --port 5174`.
-- **A run says "Runaway activity"**: that's the original model being unstable for smells and temperature (see below). Switch to the stabilized model in the header.
+- **The page freezes during a run**: wait about 10 seconds, then reload the same tab. A freeze report appears in the bottom left. It shows which step the run reached, whether the page's code and the browser's painting were still running, and how far the simulation got. Click Copy and attach it to an issue.
+- **A run says "Runaway activity"**: that's the original model being unstable for smells and temperature (see below). Switch to the stabilized or adaptive model in the header.
 
 ## How the model works
 
@@ -151,6 +152,9 @@ To rebuild the data from scratch, run `npm run fetch-data && npm run data && npm
     - central synapses have short-term depression (U = 0.25, recovery 50 ms)
 
     Feeding, escape and grooming stay intact, and heat, cold and most smells settle after the input stops. It is not perfect: 12 of the 194 sensory neuron types (including the vinegar, fruity-ester and CO₂ senses) still leave a loop of antennal-lobe local neurons firing, and the report flags those runs as runaway.
+  - **Stabilized + adaptation (`adaptive`):** the stabilized model plus spike-frequency adaptation in central neurons. Each spike adds 2 mV of adaptation, decaying with a 100 ms time constant, so a neuron that keeps firing slows down. Sensory neurons don't adapt, so an input fires at the rate asked for. 2 mV was the weakest setting that stopped the runaway for every risky input tested: 5 of 194 sensory types still trip the check, and their activity dies out within 300 ms. Reflexes stay intact at lower firing rates. Adaptation on the original model would need about 16 mV, which silences feeding, so the adaptive model builds on the stabilized one.
+
+  `test/sim.test.mjs` checks the reflexes the wiring supports in every model: sugar drives feeding, a looming shadow drives escape, wind drives antennal grooming, and bitter does not drive feeding. In the stabilized and adaptive models, heat and cold make the fly turn away (DNb05). A fly jumping off a hot surface is a body reflex: heat sensors on the body reach the giant fiber through ascending neurons from the nerve cord (Jones et al. 2025). FlyWire doesn't identify those neurons, so the model can't reproduce the jump. Heat at the antenna reaches the giant fiber about 5,000 times more weakly than a looming shadow does.
 - **Inputs.** Every input is a Poisson spike train (default 150 Hz, at most 300 Hz) into a set of neurons: a sense's sensory neurons, every neuron of a cell type, or up to 100 listed neurons. At most 8 inputs per run, and runs last up to 2 s.
 - **Runaway detection.** If more than 3,000 spikes/s continue 100 ms after all input has stopped, the report flags it and the mood is "overwhelmed".
 - **Feelings** are activity in identified neurons, scaled by reference runs:
@@ -158,7 +162,7 @@ To rebuild the data from scratch, run `npm run fetch-data && npm run data && npm
   | Feeling | Neurons |
   |---|---|
   | Appetite | MN9 and proboscis motor neurons |
-  | Alarm | giant fiber, escape and moonwalker descending neurons |
+  | Alarm | giant fiber, escape and moonwalker descending neurons, and DNb05 (turning away from heat or cold) |
   | Irritation | antennal-grooming descending neurons |
   | Reward | PAM dopamine neurons |
   | Punishment | PPL1 dopamine neurons |
@@ -196,3 +200,9 @@ FlyWire data are shared for non-commercial use; check the terms at [flywire.ai](
 - Matsliah et al. (2024). Neuronal parts list and wiring diagram for a visual system. *Nature*.
 - Berg et al. (2026). Sexual dimorphism in the complete *Drosophila* male central nervous system connectome. *Cell*.
 - Tastekin et al. (2026). The complete gustatory connectome of adult *Drosophila* reveals how taste guides feeding, foraging, and social behavior. *Cell*.
+
+Readouts and reflex checks also draw on:
+
+- Jouandet et al. (2023). Rapid threat assessment in the *Drosophila* thermosensory system. *Nature Communications*. (DNb05 downstream of temperature sensing)
+- Yang et al. (2024). Fine-grained descending control of steering in walking *Drosophila*. *Cell*. (DNb05 activity and turning)
+- Jones et al. (2025). Ascending nociceptive pathways drive rapid escape and sustained avoidance in adult *Drosophila*. *bioRxiv* 10.1101/2025.10.28.684868. (the body-heat escape route)

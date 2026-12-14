@@ -12,7 +12,7 @@ test('lazy engine matches the reference stepper', () => {
   const groups = loadGroups();
   const ch = k => groups.channels.find(c => c.key === k).idx;
   const fast = new Brain(conn), ref = new RefBrain(conn);
-  for (const [model, channel, ms] of [['shiu2024', 'sugar', 400], ['stabilized', 'looming', 300], ['stabilized', 'wind', 300], ['shiu2024', 'heat', 250]]) {
+  for (const [model, channel, ms] of [['shiu2024', 'sugar', 400], ['stabilized', 'looming', 300], ['stabilized', 'wind', 300], ['shiu2024', 'heat', 250], ['adaptive', 'vinegar', 300]]) {
     const setup = modelSetup(model, neurons);
     fast.setModel(setup); ref.setModel(setup);
     const opts = { stimuli: [{ idx: ch(channel), rateHz: 150 }], durationMs: ms, seed: 3 };

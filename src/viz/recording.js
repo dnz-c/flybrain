@@ -104,6 +104,7 @@ export class Recording {
     const activity = Math.min(1, down / win / this.activityRef);
     const d = keys => Math.max(0, ...keys.map(k => drive.get(k)?.drive ?? 0));
     return {
+      readouts: [...drive].map(([key, v]) => ({ key, value: v.drive })),
       behaviours: BEHAVIOURS.map(b => ({ key: b.key, label: b.label, value: d(b.from) })),
       feelings: FEELINGS.map(x => ({ key: x.key, label: x.label, value: x.key === 'arousal' ? Math.max(d(x.from), 0.6 * activity) : d(x.from) })),
       activity,

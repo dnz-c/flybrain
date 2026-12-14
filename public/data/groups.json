@@ -6506,6 +6506,16 @@
    ]
   },
   {
+   "key": "temp_dn",
+   "label": "DNb05 (temperature steering)",
+   "role": "walk",
+   "about": "DNb05, the descending neuron pair most driven by the antennal heat and cold sensors in this model. It is a descending target of the rapid-temperature-change circuit (Jouandet et al. 2023) and its activity tracks turning in walking flies (Yang et al. 2024): turning away from heat or cold.",
+   "idx": [
+    87747,
+    93663
+   ]
+  },
+  {
    "key": "pam",
    "label": "PAM dopamine neurons (reward)",
    "role": "feeling",
@@ -6907,11 +6917,33 @@
     "walk_fwd": 4.5,
     "walk_back": 0,
     "steer": 3.6,
+    "temp_dn": 91.8,
     "pam": 0,
     "ppl1": 4.5,
     "oa": 1
    },
    "downstreamSpikesPerS": 53308,
+   "stimulus": {
+    "rate_hz": 150,
+    "duration_ms": 500
+   }
+  },
+  "adaptive": {
+   "ref": {
+    "mn9": 20,
+    "proboscis": 4,
+    "gf": 116.4,
+    "escape_dn": 85.5,
+    "groom_dn": 24.2,
+    "walk_fwd": 7.7,
+    "walk_back": 0,
+    "steer": 4.1,
+    "temp_dn": 56.4,
+    "pam": 0,
+    "ppl1": 1.9,
+    "oa": 0.5
+   },
+   "downstreamSpikesPerS": 37926,
    "stimulus": {
     "rate_hz": 150,
     "duration_ms": 500
@@ -6927,6 +6959,7 @@
     "walk_fwd": 17.3,
     "walk_back": 14.5,
     "steer": 24.5,
+    "temp_dn": 319.1,
     "pam": 49,
     "ppl1": 195.5,
     "oa": 61.1

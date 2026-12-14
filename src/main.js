@@ -10,6 +10,7 @@ import { encodeSystem, encodeUser, encodeSchema, DECODE_SYSTEM, decodeUser, DECO
 import { channelList, validateProgram, resolveStimulus, LIMITS } from './protocol/stimulus.js';
 import { searchCellTypes, findCellType, cellTypeOf } from './protocol/targets.js';
 import { sensoryCatalogue, catalogueText, choosableSenses } from './protocol/senses.js';
+import { diagStart, diagStep, diagFrame, diagSim, diagFinish, watchLongTasks, showPreviousFreeze } from './ui/diag.js';
 import { BEHAVIOURS, FEELINGS } from './protocol/report.js';
 
 const $ = sel => document.querySelector(sel);
@@ -71,6 +72,8 @@ function setupScene(neurons, groups) {
   S.neurons = neurons;
   S.groups = groups;
   S.view = new BrainView($('#stage'), neurons);
+  S.view.onContextLost = () => diagStep('3D view lost its GPU context');
+  S.view.onContextRestored = () => diagStep('3D view got its GPU context back');
   S.raster = new Raster($('#raster'), tooltip);
   S.feelings = new Meters($('#feelings'), FEELINGS, tooltip);
   S.behaviours = new Meters($('#behaviours'), BEHAVIOURS, tooltip);
@@ -94,6 +97,16 @@ function centroid(idx) {
   return c ? [x / c, y / c, z / c] : [0, 0, 0];
 }
 
+/* ---------- freeze diagnostics ---------- */
+showPreviousFreeze();
+watchLongTasks();
+function diagInfo(kind) {
+  let gpu = '?';
+  try { const gl = S.view.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch { /* no context */ }
+  const c = S.view?.renderer.domElement;
+  return { kind, model: S.model, speed: S.speed, ua: navigator.userAgent, gpu, screen: `${innerWidth}x${innerHeight} @${devicePixelRatio}, canvas ${c?.width}x${c?.height}` };
+}
+
 /* ---------- running and replaying ---------- */
 function setStatus(text) { $('#run-status').textContent = text; }
 
@@ -102,14 +115,19 @@ function startRun(program, { seed, title = '' } = {}) {
   const rec = new Recording({ program, groups: S.groups, model: S.model, n: S.neurons.meta.n, neurons: S.neurons, title });
   showRecording(rec);
   setStatus('simulating…');
+  diagStep('simulation started', `${program.duration_ms} ms, ${program.stimuli.length} inputs`);
   const handle = sim.run({ program, model: S.model, seed }, f => {
-    if (S.rec === rec) rec.ingest(f);
+    if (S.rec !== rec || S.displayError) return;
+    try { rec.ingest(f); } catch (e) { reportDisplayError(e); return; }
+    diagSim(rec.frames);
+    setStatus(`simulating… ${rec.frames} / ${rec.durationMs} ms`);
   });
   return handle.done.then(done => {
+    diagStep('simulation done', `${done.computeMs} ms of compute`);
     rec.finish({ report: done.report, counts: done.counts });
     if (S.rec === rec) {
       const ms = done.computeMs;
-      setStatus(`${done.program.duration_ms} ms simulated in ${ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`}`);
+      if (!S.displayError) setStatus(`${done.program.duration_ms} ms simulated in ${ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`}`);
       showReport(rec);
     }
     return done;
@@ -118,11 +136,15 @@ function startRun(program, { seed, title = '' } = {}) {
 
 function showRecording(rec) {
   S.rec = rec;
+  S.displayError = null;
   S.playT = 0;
   S.lastApplied = -1;
   S.playing = true;
   S.view.clearSpikes();
   S.view.setStimulated(rec.stimIdx);
+  S.summaryFor = null;
+  S.summaryMix = 0;
+  S.view.setSummaryMix(0);
   const labels = rec.rows.map(r => ({ key: r.key, text: r.label, kind: r.kind, pos: S.centroids.get(r.key) || centroid(oneSide(r.idx)) }));
   S.view.setLabels(labels);
   S.raster.setRecording(rec);
@@ -158,8 +180,24 @@ function seek(t) {
   applyUpTo(S.playT);
 }
 
+// A failure while drawing must not stop the animation loop for good (the page would look frozen): show it once.
+function reportDisplayError(e) {
+  if (S.displayError) return;
+  S.displayError = e;
+  diagStep('display error', e.message);
+  console.error(e);
+  setStatus(`Display error, the replay stopped: ${e.message}`);
+  S.playing = false;
+}
+
 let lastNow = performance.now(), lastMeter = 0;
 function tick(now) {
+  try { drawFrame(now); } catch (e) { reportDisplayError(e); }
+  requestAnimationFrame(tick);
+}
+
+function drawFrame(now) {
+  diagFrame(S.playT || 0);
   const dt = Math.min(100, now - lastNow);
   lastNow = now;
   const rec = S.rec;
@@ -171,16 +209,21 @@ function tick(now) {
       if (rec.complete && S.playT >= rec.durationMs) { S.playT = rec.durationMs; S.playing = false; }
     }
     applyUpTo(S.playT);
+    // At the end of a finished run, every neuron that fired during it stays lit (fading in over 0.6 s).
+    const atEnd = rec.complete && rec.counts && S.playT >= rec.durationMs - 0.5;
+    if (atEnd && S.summaryFor !== rec) { S.view.setSummary(rec.counts, rec.durationMs); S.summaryFor = rec; }
+    S.summaryMix = atEnd ? Math.min(1, (S.summaryMix || 0) + dt / 600) : 0;
+    S.view.setSummaryMix(S.summaryMix);
+    $('#legend-fire').textContent = atEnd ? 'fired during the run' : 'spiking';
     S.raster.update();
     S.raster.setTime(S.playT);
-    $('#clock').textContent = `${Math.floor(S.playT)} / ${rec.durationMs} ms`;
+    $('#clock').textContent = `${Math.floor(S.playT)} / ${rec.durationMs} ms${S.buffering && S.playing ? ' · waiting for the simulation' : ''}${atEnd ? ' · lit: every neuron that fired' : ''}`;
     if (document.activeElement !== $('#scrub')) $('#scrub').value = Math.floor(S.playT);
     $('#play').textContent = S.playing ? '❚❚' : '▶';
     if (now - lastMeter > 60) { lastMeter = now; updateMeters(); }
   }
   S.view.setTime(S.playT, decayMs());
   S.view.render();
-  requestAnimationFrame(tick);
 }
 
 // Meters follow the replay (last 50 ms); once a finished run has played out they show the run summary.
@@ -192,18 +235,21 @@ function updateMeters() {
     S.feelings.set(r.feelings.map(f => ({ key: f.key, value: f.value, tip: `${f.label}: ${f.about}. Run average ${f.value.toFixed(2)}.` })));
     S.behaviours.set(r.behaviours.map(b => ({ key: b.key, value: b.drive, tip: `${b.label}. ${b.evidence}` })));
     showMood(r.mood);
+    showReadoutLabels(r.readouts.map(x => ({ key: x.key, value: x.drive })));
   } else {
     const live = rec.liveState(S.playT);
     S.feelings.set(live.feelings.map(f => ({ ...f, tip: `${f.label} over the last 50 ms of simulated time` })));
     S.behaviours.set(live.behaviours.map(b => ({ ...b, tip: `${b.label} over the last 50 ms of simulated time` })));
     if (!rec.complete || S.playing) { $('#mood').textContent = S.buffering ? 'computing…' : '…'; $('#mood').classList.add('pending'); }
     else if (rec.report) showMood(rec.report.mood);
-    const on = new Set(live.behaviours.filter(b => b.value >= 0.15).map(b => b.key));
-    const readoutOn = new Set();
-    for (const b of BEHAVIOURS) if (on.has(b.key)) b.from.forEach(k => readoutOn.add(k));
-    for (const f of live.feelings) if (f.value >= 0.15) FEELINGS.find(x => x.key === f.key).from.forEach(k => readoutOn.add(k));
-    for (const l of S.view.labels) if (l.kind === 'readout') l.on = readoutOn.has(l.key);
+    showReadoutLabels(live.readouts);
   }
+}
+
+// A readout's label shows while its own neurons fire at a drive of at least 0.15 (rate / reference rate).
+function showReadoutLabels(readouts) {
+  const on = new Set(readouts.filter(x => x.value >= 0.15).map(x => x.key));
+  for (const l of S.view.labels) if (l.kind === 'readout') l.on = on.has(l.key);
 }
 
 function showMood(mood) {
@@ -373,10 +419,13 @@ async function ask(text) {
   $('#ask-send').disabled = true;
   const cat = choosableSenses(sensoryCatalogue(S.neurons));
   let step = addStep(card, `Choosing which of ${cat.length} sensory neuron types would fire (${cfg.model})…`);
+  diagStart(diagInfo('question'));
   try {
     // The LLM sees the ready-made senses and every sensory neuron type, and may only choose among them.
     const names = [...S.groups.channels.map(c => c.key), ...cat.map(e => e.name)];
+    diagStep('asked the LLM for senses');
     const enc = await complete(cfg, { system: encodeSystem(channelList(S.groups), catalogueText(cat)), user: encodeUser(text, S.history), schema: encodeSchema(names) });
+    diagStep('LLM chose senses', `${enc.text.length} chars`);
     const { program, warnings } = validateProgram(extractJson(enc.text), S.groups, S.neurons, { sensoryOnly: true });
     step.textContent = program.stimuli.length ? 'The fly senses:' : 'Nothing here is something a fly can sense.';
     card.append(chips(program));
@@ -390,7 +439,9 @@ async function ask(text) {
     step.textContent = `Simulated: ${fmt(r.brain.downstream_neurons_fired)} neurons responded · ${fmt(r.brain.total_spikes)} spikes.`;
 
     step = addStep(card, 'The fly is answering…');
+    diagStep('asked the LLM for the answer');
     const dec = await complete(cfg, { system: DECODE_SYSTEM, user: decodeUser(text, r), schema: DECODE_SCHEMA });
+    diagStep('LLM answered', `${dec.text.length} chars`);
     const reply = extractJson(dec.text);
     step.remove();
     const ans = el('div', 'answer', String(reply.answer || '(no answer)'));
@@ -404,9 +455,11 @@ async function ask(text) {
     card.append(el('div', 'meta', `Words: ${enc.model}. Neurons: ${MODELS[done.model].label}, seed ${done.seed}. Mood from a fixed rule, not the LLM.`));
     S.history.push({ question: text, stimuli: program.stimuli });
   } catch (e) {
+    diagStep('error', e.message);
     step.textContent = e.superseded ? 'Interrupted by a newer run.' : e.message;
     step.classList.add('err');
   } finally {
+    diagFinish();
     S.busy = false;
     $('#ask-send').disabled = false;
     chat.scrollTop = chat.scrollHeight;
@@ -472,6 +525,7 @@ async function runManual(input) {
   const notes = () => warnings.length ? [el('div', 'step', `Adjusted: ${warnings.join('; ')}`)] : [];
   out.replaceChildren(chips(program), ...notes(), el('div', 'step', 'Simulating…'));
   $('#m-describe').hidden = true;
+  diagStart(diagInfo('manual run'));
   try {
     const done = await startRun(program, { seed, title: 'manual' });
     const r = done.report;
@@ -482,7 +536,10 @@ async function runManual(input) {
     $('#m-describe').hidden = !settings.configured;
     out.scrollIntoView({ block: 'nearest' });
   } catch (e) {
+    diagStep('error', e.message);
     out.replaceChildren(el('div', 'step err', e.superseded ? 'Interrupted by a newer run.' : e.message));
+  } finally {
+    diagFinish();
   }
 }
 $('#m-describe').addEventListener('click', async () => {

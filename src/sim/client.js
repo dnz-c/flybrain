@@ -6,13 +6,23 @@ export class SimClient extends EventTarget {
     super();
     this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = e => this.onMessage(e.data);
-    this.worker.onerror = e => this.emit('error', { id: 0, message: e.message || 'the simulation worker crashed' });
+    this.worker.onerror = e => this.failed(e.message || 'the simulation worker crashed');
+    this.worker.onmessageerror = () => this.failed('a message from the simulation worker could not be read');
     this.nextId = 1;
     this.pending = new Map();
     this.ready = false;
   }
 
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
+
+  // The worker failed outside a run's own error handling: fail the runs waiting on it instead of leaving them
+  // (and the replay) waiting forever. Before the brain is ready, this is a loading error.
+  failed(message) {
+    if (!this.pending.size) { this.emit('error', { id: 0, message }); return; }
+    const err = new Error(`The simulation stopped: ${message}`);
+    for (const p of this.pending.values()) p.reject(err);
+    this.pending.clear();
+  }
 
   load(base) { this.worker.postMessage({ type: 'load', base }); }
 

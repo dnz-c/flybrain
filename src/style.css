@@ -245,3 +245,10 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid #3b6597; ou
   .panel { border-left: none; border-top: 1px solid var(--line); overflow: visible; }
   .brand .sub { display: none; }
 }
+
+/* Freeze report, shown after a reload when the last run never finished. */
+.diag-panel { position: fixed; left: 16px; bottom: 16px; z-index: 50; max-width: min(720px, calc(100vw - 32px)); background: #14181f; color: #d8dee9;
+  border: 1px solid #3b4252; border-radius: 8px; padding: 12px 14px; font: 12px/1.45 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.diag-panel pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0; max-height: 40vh; overflow: auto; font: 11.5px/1.45 ui-monospace, monospace; }
+.diag-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.diag-actions button { background: #2e3440; color: inherit; border: 1px solid #4c566a; border-radius: 5px; padding: 4px 12px; cursor: pointer; }
