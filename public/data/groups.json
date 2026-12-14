@@ -6904,14 +6904,14 @@
     "gf": 163.6,
     "escape_dn": 117.3,
     "groom_dn": 41.2,
-    "walk_fwd": 3.2,
+    "walk_fwd": 4.5,
     "walk_back": 0,
-    "steer": 4.5,
+    "steer": 3.6,
     "pam": 0,
-    "ppl1": 5,
-    "oa": 4.9
+    "ppl1": 4.5,
+    "oa": 1
    },
-   "downstreamSpikesPerS": 53315,
+   "downstreamSpikesPerS": 53308,
    "stimulus": {
     "rate_hz": 150,
     "duration_ms": 500
@@ -6926,10 +6926,10 @@
     "groom_dn": 60.6,
     "walk_fwd": 17.3,
     "walk_back": 14.5,
-    "steer": 23.6,
+    "steer": 24.5,
     "pam": 49,
-    "ppl1": 195.9,
-    "oa": 61
+    "ppl1": 195.5,
+    "oa": 61.1
    },
    "downstreamSpikesPerS": 181870,
    "stimulus": {

@@ -624,9 +624,8 @@ function openAbout() {
   b.innerHTML = `
     <h3>The brain</h3>
     <p>The complete adult <i>Drosophila</i> brain connectome from FlyWire (v783): 138,639 neurons and 54.5 million synapses, simulated with the leaky integrate-and-fire model of Shiu et al. (2024): every neuron integrates its synaptic input and spikes at threshold; each synapse adds a fixed voltage step with a sign set by the presynaptic neuron's transmitter. Sensory inputs are driven as Poisson spike trains.</p>
-    <h3>The two model versions</h3>
-    <p><b>${MODELS.stabilized.label}.</b> ${MODELS.stabilized.about}</p>
-    <p><b>${MODELS.shiu2024.label}.</b> ${MODELS.shiu2024.about}</p>
+    <h3>The model versions</h3>
+    ${Object.values(MODELS).map(m => `<p><b>${m.label}.</b> ${m.about}</p>`).join('')}
     <h3>How an answer is made</h3>
     <p>1. Your LLM gets every sensory neuron type in the connectome and decides which would fire, and how strongly, if your words really happened to the fly (or none). 2. The simulation runs in your browser. 3. A report is measured from the spikes: firing of feeding, escape, grooming and walking neurons, reward and punishment dopamine neurons, octopamine neurons. The mood word is a fixed rule over that report. 4. Your LLM writes the fly's reply from the report alone.</p>
     <h3>Use it from any agent (MCP)</h3>

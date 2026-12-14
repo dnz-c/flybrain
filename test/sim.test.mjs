@@ -65,6 +65,14 @@ test('runaway detection: original model + heat self-sustains; stabilized geosmin
   assert.equal(geo.report.runaway.detected, false);
 });
 
+test('stabilized model: heat and cold settle (antennal-lobe local neurons follow their predicted transmitter)', () => {
+  for (const channel of ['heat', 'cold']) {
+    const r = simulate('stabilized', [{ channel, rate_hz: 150, duration_ms: 400 }], 700);
+    assert.equal(r.report.runaway.detected, false, `${channel} should not run away`);
+  }
+  assert.equal(neurons.meta.signFix.al_local, 52, 'AL local neuron sign corrections');
+});
+
 test('same seed gives identical spikes; different seed differs', () => {
   const s = [{ channel: 'sugar', rate_hz: 100, duration_ms: 300 }];
   const a = simulate('stabilized', s, 400, 5).result.spikes;

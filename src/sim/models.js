@@ -2,7 +2,7 @@
 export const MODELS = {
   stabilized: {
     label: 'Stabilized (default)',
-    about: 'Shiu et al. 2024 plus three documented corrections: (1) neurotransmitter signs from the literature (FlyWire known_nt) override the predicted ones for 9,966 neurons; (2) antennal-lobe local neurons predicted serotonergic/dopaminergic are treated as GABAergic; (3) short-term depression at central synapses (U = 0.25, recovery 50 ms). This cuts the self-sustaining activity of the original model about 20-fold and keeps feeding (MN9), escape (giant fiber) and grooming intact, but most smell, temperature and humidity inputs still leave antennal-lobe local neurons firing after the input stops; the report flags that as runaway.',
+    about: 'Shiu et al. 2024 plus three documented corrections: (1) neurotransmitter signs from the literature (FlyWire known_nt) override the predicted ones for 9,949 neurons; (2) antennal-lobe local neurons with no literature transmitter follow FlyWire\'s own predicted transmitter where the published sign disagrees, with serotonergic/dopaminergic ones treated as GABAergic (52 neurons); (3) short-term depression at central synapses (U = 0.25, recovery 50 ms). Feeding (MN9), escape (giant fiber) and grooming stay intact, and heat, cold and most smells settle after the input stops. 12 of the 194 sensory neuron types still leave a loop of antennal-lobe local neurons firing, including the vinegar, fruity-ester and CO2 senses; the report flags those runs as runaway.',
     params: { U: 0.25, trec: 50 },
     signFix: true,
     sensoryDepression: false,

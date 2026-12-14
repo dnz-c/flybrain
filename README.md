@@ -143,14 +143,14 @@ To rebuild the data from scratch, run `npm run fetch-data && npm run data && npm
   - 0.275 mV per synapse, dt = 0.1 ms
 
   Integration is exact, in an event-driven engine. `test/engine.test.mjs` checks it against a plain step-by-step reference.
-- **Two versions:**
+- **Model versions** (pick one in the header, or pass `model` over REST/MCP):
   - **Shiu et al. 2024 (original):** the published model. Sugar drives the proboscis motor neuron MN9, and a looming shadow drives the giant fiber. Olfactory and thermal inputs, however, tip it into self-sustaining, seizure-like activity.
   - **Stabilized (default):** three documented corrections:
-    - literature transmitters (FlyWire `known_nt`) override the predicted sign for 9,966 neurons
-    - antennal-lobe local neurons predicted serotonergic or dopaminergic are treated as GABAergic
+    - literature transmitters (FlyWire `known_nt`) override the predicted sign for 9,949 neurons
+    - antennal-lobe local neurons with no literature transmitter follow FlyWire's own predicted transmitter where the published sign disagrees; serotonergic or dopaminergic ones are treated as GABAergic (52 neurons)
     - central synapses have short-term depression (U = 0.25, recovery 50 ms)
 
-    Feeding, escape and grooming stay intact, and runaway activity is about 20 times weaker. It is not gone: most smell, temperature and humidity inputs still leave a loop of antennal-lobe local neurons firing after the input stops, and the report flags those runs as runaway. Taste, touch, hearing and the visual senses settle normally.
+    Feeding, escape and grooming stay intact, and heat, cold and most smells settle after the input stops. It is not perfect: 12 of the 194 sensory neuron types (including the vinegar, fruity-ester and CO₂ senses) still leave a loop of antennal-lobe local neurons firing, and the report flags those runs as runaway.
 - **Inputs.** Every input is a Poisson spike train (default 150 Hz, at most 300 Hz) into a set of neurons: a sense's sensory neurons, every neuron of a cell type, or up to 100 listed neurons. At most 8 inputs per run, and runs last up to 2 s.
 - **Runaway detection.** If more than 3,000 spikes/s continue 100 ms after all input has stopped, the report flags it and the mood is "overwhelmed".
 - **Feelings** are activity in identified neurons, scaled by reference runs:

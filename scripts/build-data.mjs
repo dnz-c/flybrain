@@ -146,8 +146,11 @@ fs.writeFileSync(path.join(OUT, 'connectome.json'), JSON.stringify({
 // ---------- literature sign corrections (used by the 'stabilized' model) ----------
 // FlyWire's predicted transmitter sets each neuron's sign in Shiu et al. Where the annotation's known_nt
 // (from the literature) names one fast transmitter class unambiguously, it wins. Histamine (photoreceptors)
-// is inhibitory. Antennal-lobe local neurons predicted serotonin/dopamine with no known transmitter are
-// treated as GABAergic, as most AL LNs are (Wilson & Laurent 2005; Chou et al. 2010).
+// is inhibitory. Antennal-lobe local neurons with no known transmitter follow FlyWire's own predicted
+// transmitter (top_nt) where Shiu's file gives them the opposite sign (the two predictions disagree for 35 of
+// them, and those 35 close an excitatory loop that keeps most smell, heat and humidity inputs firing after
+// the input stops); those predicted serotonin/dopamine are treated as GABAergic, as most AL LNs are
+// (Wilson & Laurent 2005; Chou et al. 2010).
 const EXC = new Set(['acetylcholine']), INH = new Set(['gaba', 'glutamate', 'histamine']);
 function knownSign(s) {
   if (!s) return 0;
@@ -155,18 +158,26 @@ function knownSign(s) {
   const e = toks.some(t => EXC.has(t)), i = toks.some(t => INH.has(t));
   return e && !i ? 1 : i && !e ? -1 : 0;
 }
+function alLocalSign(r) {
+  if (r[col.cell_class] !== 'ALLN') return 0;
+  const nt = r[col.top_nt];
+  if (nt === 'serotonin' || nt === 'dopamine') return -1;
+  if (r[col.known_nt]) return 0; // a literature transmitter that names no single fast class: leave it alone
+  return EXC.has(nt) ? 1 : INH.has(nt) ? -1 : 0;
+}
 const flip = new Uint8Array(N);
-let flipCount = 0;
+const flips = { literature: 0, al_local: 0 };
 for (let i = 0; i < N; i++) {
   if (offs[i + 1] === offs[i]) continue;
   const r = ann[i];
   if (!r) continue;
-  let s = knownSign(r[col.known_nt]);
-  if (!s && r[col.cell_class] === 'ALLN' && (r[col.top_nt] === 'serotonin' || r[col.top_nt] === 'dopamine')) s = -1;
+  let s = knownSign(r[col.known_nt]), why = 'literature';
+  if (!s) { s = alLocalSign(r); why = 'al_local'; }
   const shiu = Math.sign(wt[offs[i]]);
-  if (s && shiu && s !== shiu) { flip[i] = 1; flipCount++; }
+  if (s && shiu && s !== shiu) { flip[i] = 1; flips[why]++; }
 }
-log('sign corrections: neurons flipped', flipCount);
+const flipCount = flips.literature + flips.al_local;
+log('sign corrections: neurons flipped', flipCount, flips);
 
 // neurons.bin layout: pos f32[3N] | hasPos u8[N] | super u8 | class u8 | subclass u8 | nt u8 | side u8 | sign_flip u8 | (pad) | cell_type u16[N]
 const parts = [pos, hasPos, codes.super_class, codes.cell_class, codes.cell_sub_class, codes.top_nt, codes.side, flip];
@@ -179,7 +190,7 @@ layout.cell_type = off; bufs.push(Buffer.from(codes.cell_type.buffer)); off += c
 fs.writeFileSync(path.join(OUT, 'neurons.bin.gz'), zlib.gzipSync(Buffer.concat(bufs), { level: 9 }));
 fs.writeFileSync(path.join(OUT, 'neurons.json'), JSON.stringify({
   n: N, bytes: off, layout, units: 'micrometres, centred; +y dorsal',
-  signFix: { flipped: flipCount, rule: 'known_nt (literature) fast transmitter overrides the predicted sign; AL local neurons predicted serotonin/dopamine with no literature transmitter are treated as GABAergic' },
+  signFix: { flipped: flipCount, ...flips, rule: 'known_nt (literature) fast transmitter overrides the predicted sign; AL local neurons with no literature transmitter follow their predicted transmitter (top_nt), with serotonin/dopamine treated as GABAergic' },
   dict: Object.fromEntries(Object.entries(D).map(([k, d]) => [k, d.list])),
 }));
 fs.writeFileSync(path.join(OUT, 'rootids.txt.gz'), zlib.gzipSync(ids.join('\n'), { level: 9 }));
