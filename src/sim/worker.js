@@ -64,6 +64,7 @@ async function load(base) {
   const nab = nb.buffer.slice(nb.byteOffset, nb.byteOffset + nb.byteLength);
   const neurons = { meta: nmeta, ...viewNeurons(nmeta, nab) };
   const rootIds = new TextDecoder().decode(await rootBytes).split('\n');
+  neurons.rootIds = rootIds;
   // The page can draw the brain while the synapses are still arriving.
   postMessage({ type: 'neurons', meta: nmeta, buffer: nab.slice(0), groups, rootIds });
 

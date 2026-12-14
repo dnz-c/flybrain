@@ -6,7 +6,7 @@
 
 A fly brain can't read text, so FlyBrain doesn't pretend it does. Each question goes through three steps:
 
-1. **Encode.** An LLM of your choice turns the message into things a fly can physically sense: sugar on the proboscis, a looming shadow, wind on the antennae, a smell, heat. For "What's the capital of France?" it picks nothing.
+1. **Encode.** An LLM of your choice gets the fly's senses as the connectome annotates them: every sensory neuron type (about 190: taste neurons by quality, smell neurons by olfactory glomerulus, heat, cold, humidity, hearing, wind, head bristles), plus 13 ready-made senses such as sugar or a looming shadow. It works out which of them would fire, and how strongly, if the message really happened to the fly: a fermenting banana fires several fruity-ester and vinegar glomeruli, a warm breath fires CO₂, heat and humidity neurons. For "What's the capital of France?" it picks nothing.
 2. **Simulate.** The whole connectome runs as a leaky integrate-and-fire network (Shiu et al., *Nature* 2024), right in your browser. You watch the spikes spread.
 3. **Decode.** A report is measured from the spikes: feeding, escape, grooming and walking drives, reward and punishment dopamine, octopamine arousal, and a mood word chosen by a fixed rule. The LLM writes the fly's reply from that report only.
 
@@ -28,6 +28,7 @@ npm run dev
 Open **http://127.0.0.1:5173**. The connectome (about 35 MB, already built and included in `public/data/`) downloads and decodes in a few seconds. Then:
 
 - **Stimulate by hand** (no LLM needed): pick a preset such as *Sugar*, *Looming shadow* or *Wind on antennae*, or set the channel sliders yourself, and press **Run**.
+- **Activate any neurons directly**: in the same tab, search any of the 8,845 FlyWire cell types (e.g. `DNp01`, the giant fiber; `PAM08`, reward dopamine neurons; `MDN`, the moonwalker neurons), set a rate and press **Run**. Or click any neuron in the brain and press **Activate this neuron** or **Activate all …** for its whole cell type.
 - **Ask the fly**: click **Connect an LLM** in the header, choose a provider, paste a key (or point it at a local model) and type something to the fly.
 
 ### In the page
@@ -36,9 +37,11 @@ Open **http://127.0.0.1:5173**. The connectome (about 35 MB, already built and i
 |---|---|
 | Drag / scroll | orbit and zoom the brain |
 | Front · Top · Side · 3/4 | jump to a camera preset |
-| Click a neuron | see its cell type, class, transmitter, spike count and FlyWire root id (with a link to Codex) |
+| Click a neuron | see its cell type, class, transmitter, spike count and FlyWire root id (with a link to Codex), and activate it or its cell type |
 | Play bar and speed (0.05×–1×) | replay a run slowly, or scrub through it |
 | Brain model (header) | switch between the stabilized model and the original Shiu et al. 2024 model |
+
+**Senses and direct activation.** The ready-made senses and the sensory neuron types drive the fly's own sensory neurons, as the world would. Direct activation is different: it switches on any other neurons you pick with Poisson input, skipping the senses, like the optogenetic activation experiments in Shiu et al. The report and the replay mark these inputs as *direct*. "Ask the fly" only ever uses senses (the LLM may choose any sensory neuron type, but nothing deeper), because the LLM stands in for the world, not for an experimenter: if it could fire the reward neurons itself, the brain would no longer be the one answering.
 
 The meters show "feelings" and behaviour drives over the last 50 ms while a run replays, then the run summary. The raster shows every spike of the stimulated inputs and the readout neurons.
 
@@ -81,8 +84,8 @@ claude mcp add --transport http flybrain http://127.0.0.1:8787/mcp
 
 | Tool | What it does |
 |---|---|
-| `list_sensory_channels` | the 13 senses you can stimulate, the readout groups, and the two model versions |
-| `stimulate_fly` | runs a stimulus program and returns the measured brain report |
+| `list_sensory_channels` | the 13 ready-made senses, every sensory neuron type (with what it detects), the readout groups, and the two model versions |
+| `stimulate_fly` | runs a stimulus program and returns the measured brain report. Each stimulus targets a sense (`channel`), a whole FlyWire cell type (`cell_type`) or individual neurons (`root_ids`, as strings) |
 | `silence_neurons` | in-silico lesions, as in Shiu et al.: zero the outputs of cell types or groups for later runs |
 | `find_neurons` | searches the FlyWire annotations (e.g. `DNp01`, `PAM`, `Kenyon`) |
 | `fly_voice` (prompt) | the rules for answering "as the fly" from a report |
@@ -92,13 +95,17 @@ claude mcp add --transport http flybrain http://127.0.0.1:8787/mcp
 ```bash
 curl -X POST http://127.0.0.1:8787/api/stimulate -H "content-type: application/json" \
   -d '{"stimuli":[{"channel":"sugar","rate_hz":150,"duration_ms":400}],"seed":7}'
+
+# switch on the giant fiber pair directly instead
+curl -X POST http://127.0.0.1:8787/api/stimulate -H "content-type: application/json" \
+  -d '{"stimuli":[{"cell_type":"DNp01","rate_hz":150,"duration_ms":300}]}'
 ```
 
 | Endpoint | Returns |
 |---|---|
 | `GET /api/health` | status, neuron and synapse counts |
 | `GET /api/channels` | channels, readouts, models, limits |
-| `POST /api/stimulate` | `{stimuli, duration_ms?, seed?, model?}` → run id and brain report |
+| `POST /api/stimulate` | `{stimuli, duration_ms?, seed?, model?}` → run id and brain report. A stimulus is `{channel \| cell_type \| root_ids, rate_hz?, onset_ms?, duration_ms?}` |
 | `GET /api/runs/:id` | a stored run's report |
 | `GET /api/runs/:id/spikes` | its spikes (binary: `FBR1` header, frame offsets, neuron indices) |
 | `GET /api/neurons?q=DNp01` | neuron search |
@@ -143,7 +150,8 @@ To rebuild the data from scratch, run `npm run fetch-data && npm run data && npm
     - antennal-lobe local neurons predicted serotonergic or dopaminergic are treated as GABAergic
     - central synapses have short-term depression (U = 0.25, recovery 50 ms)
 
-    Feeding and escape stay intact, and most runaway activity disappears.
+    Feeding, escape and grooming stay intact, and runaway activity is about 20 times weaker. It is not gone: most smell, temperature and humidity inputs still leave a loop of antennal-lobe local neurons firing after the input stops, and the report flags those runs as runaway. Taste, touch, hearing and the visual senses settle normally.
+- **Inputs.** Every input is a Poisson spike train (default 150 Hz, at most 300 Hz) into a set of neurons: a sense's sensory neurons, every neuron of a cell type, or up to 100 listed neurons. At most 8 inputs per run, and runs last up to 2 s.
 - **Runaway detection.** If more than 3,000 spikes/s continue 100 ms after all input has stopped, the report flags it and the mood is "overwhelmed".
 - **Feelings** are activity in identified neurons, scaled by reference runs:
 

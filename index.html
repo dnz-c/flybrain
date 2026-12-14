@@ -67,12 +67,13 @@
       <section id="tab-ask" class="tab-body">
         <div id="chat" class="chat" aria-live="polite">
           <div class="chat-intro">
-            <p>Say something to the fly. An LLM turns it into things a fly can actually sense (sugar, a looming shadow, a puff of wind…), the whole simulated brain runs, and the LLM then speaks for the fly using <em>only</em> what its neurons measurably did.</p>
+            <p>Say something to the fly. An LLM works out which of the fly's ~200 types of sensory neurons would fire (taste, smell glomeruli, heat, humidity, hearing, bristles, light…), the whole simulated brain runs, and the LLM then speaks for the fly using <em>only</em> what its neurons measurably did.</p>
             <div class="suggestions">
               <button type="button">Here's a drop of sugar water. Hungry?</button>
               <button type="button">A huge shadow is swooping toward you!</button>
               <button type="button">I'm blowing gently on your antennae.</button>
               <button type="button">This banana smells like it's fermenting.</button>
+              <button type="button">I breathe on you, warm and humid.</button>
               <button type="button">What's the capital of France?</button>
             </div>
           </div>
@@ -93,6 +94,13 @@
           <button type="button" data-preset="none">Nothing</button>
         </div>
         <div id="channels" class="channels"></div>
+        <div class="direct-box">
+          <div class="eyebrow">Activate any neurons directly <span class="hint">skips the senses, like optogenetics</span></div>
+          <input id="d-q" type="search" placeholder="Find a cell type: DNp01, PAM08, MDN, KCg-m…" autocomplete="off" spellcheck="false" aria-label="Find a FlyWire cell type to activate" />
+          <div id="d-results" class="d-results"></div>
+          <div id="d-targets" class="channels d-targets" hidden></div>
+          <p class="hint d-help">Or click any neuron in the brain and press Activate.</p>
+        </div>
         <div class="manual-row">
           <label>stimulus <input id="m-dur" type="number" min="50" max="1800" step="50" value="400" /> ms</label>
           <label>seed <input id="m-seed" type="number" min="1" step="1" value="1" /></label>

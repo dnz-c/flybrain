@@ -7,7 +7,9 @@ import { Meters, Tooltip } from './ui/meters.js';
 import { LlmSettings } from './ui/settings.js';
 import { complete } from './llm/providers.js';
 import { encodeSystem, encodeUser, encodeSchema, DECODE_SYSTEM, decodeUser, DECODE_SCHEMA, extractJson } from './protocol/prompts.js';
-import { channelList, validateProgram, LIMITS } from './protocol/stimulus.js';
+import { channelList, validateProgram, resolveStimulus, LIMITS } from './protocol/stimulus.js';
+import { searchCellTypes, findCellType, cellTypeOf } from './protocol/targets.js';
+import { sensoryCatalogue, catalogueText, choosableSenses } from './protocol/senses.js';
 import { BEHAVIOURS, FEELINGS } from './protocol/report.js';
 
 const $ = sel => document.querySelector(sel);
@@ -97,7 +99,7 @@ function setStatus(text) { $('#run-status').textContent = text; }
 
 // Starts a local run. Returns the worker's "done" message (report etc.).
 function startRun(program, { seed, title = '' } = {}) {
-  const rec = new Recording({ program, groups: S.groups, model: S.model, n: S.neurons.meta.n, title });
+  const rec = new Recording({ program, groups: S.groups, model: S.model, n: S.neurons.meta.n, neurons: S.neurons, title });
   showRecording(rec);
   setStatus('simulating…');
   const handle = sim.run({ program, model: S.model, seed }, f => {
@@ -121,7 +123,7 @@ function showRecording(rec) {
   S.playing = true;
   S.view.clearSpikes();
   S.view.setStimulated(rec.stimIdx);
-  const labels = rec.rows.map(r => ({ key: r.key, text: r.label, kind: r.kind, pos: S.centroids.get(r.key) }));
+  const labels = rec.rows.map(r => ({ key: r.key, text: r.label, kind: r.kind, pos: S.centroids.get(r.key) || centroid(oneSide(r.idx)) }));
   S.view.setLabels(labels);
   S.raster.setRecording(rec);
   $('#scrub').max = rec.durationMs;
@@ -293,16 +295,31 @@ function inspect(i) {
     dd.append(a);
     dl.append(el('dt', '', 'root id'), dd);
   }
-  box.append(h, dl);
+  const acts = el('div', 'insp-actions');
+  const one = el('button', '', 'Activate this neuron');
+  one.type = 'button';
+  one.title = 'Switch this neuron on directly (Poisson input at 150 Hz) and simulate the whole brain';
+  one.addEventListener('click', () => activateOnly({ neurons: [i] }));
+  acts.append(one);
+  const type = cellTypeOf(N, i), t = type && findCellType(N, type);
+  if (t && t.idx.length > 1) {
+    const all = el('button', '', `Activate all ${fmt(t.idx.length)} ${type}`);
+    all.type = 'button';
+    all.title = `Switch on every ${type} neuron directly and simulate the whole brain`;
+    all.addEventListener('click', () => activateOnly({ cell_type: type }));
+    acts.append(all);
+  }
+  box.append(h, dl, acts);
 }
 function closeInspector() { $('#inspector').hidden = true; S.selected = -1; S.view?.mark(-1); }
 
 /* ---------- tabs ---------- */
-document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
-  $('#tab-ask').hidden = b.dataset.tab !== 'ask';
-  $('#tab-manual').hidden = b.dataset.tab !== 'manual';
-}));
+function showTab(name) {
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === name)));
+  $('#tab-ask').hidden = name !== 'ask';
+  $('#tab-manual').hidden = name !== 'manual';
+}
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
 /* ---------- ask the fly (LLM encode -> simulate -> LLM decode) ---------- */
 const chat = $('#chat');
@@ -322,8 +339,10 @@ function chips(program) {
   const c = el('div', 'chips');
   if (!program.stimuli.length) c.append(el('span', 'chip none', 'no stimulus'));
   for (const s of program.stimuli) {
-    const ch = S.groups.channels.find(x => x.key === s.channel);
-    c.append(el('span', 'chip', `${ch.label} · ${s.rate_hz} Hz · ${s.onset_ms}–${s.onset_ms + s.duration_ms} ms`));
+    const t = resolveStimulus(s, S.groups, S.neurons);
+    const chip = el('span', `chip${t.kind === 'direct' ? ' direct' : ''}`, `${t.label}${t.kind === 'direct' ? ' · direct' : ''} · ${s.rate_hz} Hz · ${s.onset_ms}–${s.onset_ms + s.duration_ms} ms`);
+    chip.title = t.kind === 'direct' ? `${t.idx.length} neuron${t.idx.length === 1 ? '' : 's'} switched on directly (not through a sense)` : `${t.idx.length} sensory neurons${t.about ? `: ${t.about}` : ''}`;
+    c.append(chip);
   }
   return c;
 }
@@ -352,11 +371,13 @@ async function ask(text) {
   const cfg = settings.current();
   S.busy = true;
   $('#ask-send').disabled = true;
-  let step = addStep(card, `Translating into fly senses (${cfg.model})…`);
+  const cat = choosableSenses(sensoryCatalogue(S.neurons));
+  let step = addStep(card, `Choosing which of ${cat.length} sensory neuron types would fire (${cfg.model})…`);
   try {
-    const keys = S.groups.channels.map(c => c.key);
-    const enc = await complete(cfg, { system: encodeSystem(channelList(S.groups)), user: encodeUser(text, S.history), schema: encodeSchema(keys) });
-    const { program, warnings } = validateProgram(extractJson(enc.text), S.groups);
+    // The LLM sees the ready-made senses and every sensory neuron type, and may only choose among them.
+    const names = [...S.groups.channels.map(c => c.key), ...cat.map(e => e.name)];
+    const enc = await complete(cfg, { system: encodeSystem(channelList(S.groups), catalogueText(cat)), user: encodeUser(text, S.history), schema: encodeSchema(names) });
+    const { program, warnings } = validateProgram(extractJson(enc.text), S.groups, S.neurons, { sensoryOnly: true });
     step.textContent = program.stimuli.length ? 'The fly senses:' : 'Nothing here is something a fly can sense.';
     card.append(chips(program));
     if (program.rationale) addStep(card, `LLM's reading: ${program.rationale}`);
@@ -427,10 +448,12 @@ document.querySelectorAll('.manual-presets button').forEach(b => b.addEventListe
   const p = b.dataset.preset;
   if (p === 'sugar+looming') {
     setSliders({});
+    clearDirect();
     runManual({ stimuli: [{ channel: 'sugar', rate_hz: 150, onset_ms: 0, duration_ms: 400 }, { channel: 'looming', rate_hz: 150, onset_ms: 450, duration_ms: 300 }], duration_ms: 900 });
     return;
   }
   setSliders(PRESETS[p]);
+  clearDirect();
   if (sim.ready) $('#m-run').click();
 }));
 let lastManual = null;
@@ -438,23 +461,26 @@ $('#m-run').addEventListener('click', () => {
   const dur = Math.max(50, Math.min(LIMITS.maxDurationMs - LIMITS.minTailMs, Number($('#m-dur').value) || 400));
   const stimuli = [...sliders].filter(([, s]) => Number(s.input.value) > 0)
     .map(([k, s]) => ({ channel: k, rate_hz: Number(s.input.value), onset_ms: 0, duration_ms: dur }));
+  for (const d of direct) stimuli.push({ ...d.stim, rate_hz: Number(d.input.value), onset_ms: 0, duration_ms: dur });
   runManual({ stimuli, duration_ms: dur + 250 });
 });
 async function runManual(input) {
   if (!sim.ready) return;
-  const { program } = validateProgram(input, S.groups);
+  const { program, warnings } = validateProgram(input, S.groups, S.neurons);
   const seed = Math.max(1, Math.floor(Number($('#m-seed').value) || 1));
   const out = $('#m-out');
-  out.replaceChildren(chips(program), el('div', 'step', 'Simulating…'));
+  const notes = () => warnings.length ? [el('div', 'step', `Adjusted: ${warnings.join('; ')}`)] : [];
+  out.replaceChildren(chips(program), ...notes(), el('div', 'step', 'Simulating…'));
   $('#m-describe').hidden = true;
   try {
     const done = await startRun(program, { seed, title: 'manual' });
     const r = done.report;
     const top = [...r.behaviours].sort((a, b) => b.drive - a.drive)[0];
-    out.replaceChildren(chips(program), el('div', 'step',
+    out.replaceChildren(chips(program), ...notes(), el('div', 'step',
       `Mood: ${r.mood}. Strongest drive: ${top.label} ${top.drive.toFixed(2)}. ${fmt(r.brain.downstream_neurons_fired)} neurons responded.`));
     lastManual = { program, report: r };
     $('#m-describe').hidden = !settings.configured;
+    out.scrollIntoView({ block: 'nearest' });
   } catch (e) {
     out.replaceChildren(el('div', 'step err', e.superseded ? 'Interrupted by a newer run.' : e.message));
   }
@@ -464,7 +490,10 @@ $('#m-describe').addEventListener('click', async () => {
   const out = $('#m-out');
   const step = el('div', 'step', 'Asking the LLM to voice the fly…');
   out.append(step);
-  const what = lastManual.program.stimuli.map(s => S.groups.channels.find(c => c.key === s.channel).label).join(', ') || 'nothing';
+  const what = lastManual.program.stimuli.map(s => {
+    const t = resolveStimulus(s, S.groups, S.neurons);
+    return t.kind === 'direct' ? `${t.label} switched on directly` : t.label;
+  }).join(', ') || 'nothing';
   try {
     const dec = await complete(settings.current(), { system: DECODE_SYSTEM, user: decodeUser(`(No words. The experimenter applied: ${what}.)`, lastManual.report), schema: DECODE_SCHEMA });
     const reply = extractJson(dec.text);
@@ -476,6 +505,63 @@ $('#m-describe').addEventListener('click', async () => {
     step.classList.add('err');
   }
 });
+
+/* ---------- direct activation: any cell type or neuron ---------- */
+const direct = []; // { key, stim, wrap, input }
+const dq = $('#d-q'), dres = $('#d-results');
+dq.addEventListener('input', () => showMatches(dq.value));
+dq.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); dres.querySelector('button')?.click(); }
+  if (e.key === 'Escape') { dq.value = ''; showMatches(''); }
+});
+
+function showMatches(q) {
+  if (!S.neurons) return;
+  const found = searchCellTypes(S.neurons, q, 8);
+  dres.replaceChildren(...found.map(t => {
+    const b = el('button', 'd-match');
+    b.type = 'button';
+    b.append(el('b', '', t.name), el('span', '', `${fmt(t.count)} neuron${t.count === 1 ? '' : 's'} · ${[t.super_class, t.cell_class].filter(Boolean).join(' › ')}${t.transmitter ? ` · ${t.transmitter}` : ''}`));
+    b.addEventListener('click', () => { addDirect({ cell_type: t.name }); dq.value = ''; showMatches(''); dq.focus(); });
+    return b;
+  }));
+  if (q.trim() && !found.length) dres.append(el('div', 'd-none', 'No cell type matches. Try a FlyWire name such as DNp01, PAM08 or KCg-m.'));
+}
+
+function addDirect(stim, rate = 150) {
+  const t = resolveStimulus(stim, S.groups, S.neurons);
+  if (direct.some(d => d.key === t.key)) return;
+  const wrap = el('div', 'channel on direct');
+  const id = `d-${direct.length}-${Date.now()}`;
+  const lab = el('label', '', t.label);
+  lab.htmlFor = id;
+  lab.title = `${t.idx.length} neuron${t.idx.length === 1 ? '' : 's'}, switched on directly`;
+  const out = el('output', '', `${rate} Hz`);
+  const x = el('button', 'd-remove', '×');
+  x.type = 'button'; x.title = `Remove ${t.label}`;
+  const input = el('input');
+  Object.assign(input, { type: 'range', id, min: 10, max: LIMITS.maxRateHz, step: 10, value: rate });
+  input.addEventListener('input', () => { out.textContent = `${input.value} Hz`; });
+  const d = { key: t.key, stim, wrap, input };
+  x.addEventListener('click', () => { wrap.remove(); direct.splice(direct.indexOf(d), 1); syncDirect(); });
+  wrap.append(lab, out, x, input);
+  $('#d-targets').append(wrap);
+  direct.push(d);
+  syncDirect();
+}
+function clearDirect() { for (const d of direct) d.wrap.remove(); direct.length = 0; syncDirect(); }
+function syncDirect() { $('#d-targets').hidden = !direct.length; }
+
+// From the inspector: run just this target.
+function activateOnly(stim) {
+  if (!sim.ready) return;
+  showTab('manual');
+  setSliders({});
+  clearDirect();
+  addDirect(stim);
+  $('#m-run').click();
+  $('#m-out').scrollIntoView({ block: 'nearest' }); // the target and its result sit below the sense sliders
+}
 
 /* ---------- local server: live runs from MCP / REST agents ---------- */
 async function detectServer() {
@@ -518,7 +604,7 @@ async function playServerRun(m) {
   const offsets = new Uint32Array(buf, 16, frames + 1);
   const spikes = new Int32Array(buf, 16 + 4 * (frames + 1), n);
   const model = MODELS[m.model] ? m.model : DEFAULT_MODEL;
-  const rec = new Recording({ program: m.program, groups: S.groups, model, n: S.neurons.meta.n, source: m.source });
+  const rec = new Recording({ program: m.program, groups: S.groups, model, n: S.neurons.meta.n, neurons: S.neurons, source: m.source });
   rec.ingest({ fromFrame: 0, offsets, spikes });
   const counts = new Uint32Array(S.neurons.meta.n);
   for (let k = 0; k < spikes.length; k++) counts[spikes[k]]++;
@@ -542,7 +628,7 @@ function openAbout() {
     <p><b>${MODELS.stabilized.label}.</b> ${MODELS.stabilized.about}</p>
     <p><b>${MODELS.shiu2024.label}.</b> ${MODELS.shiu2024.about}</p>
     <h3>How an answer is made</h3>
-    <p>1. Your LLM turns your words into stimuli the fly can sense (or none). 2. The simulation runs in your browser. 3. A report is measured from the spikes: firing of feeding, escape, grooming and walking neurons, reward and punishment dopamine neurons, octopamine neurons. The mood word is a fixed rule over that report. 4. Your LLM writes the fly's reply from the report alone.</p>
+    <p>1. Your LLM gets every sensory neuron type in the connectome and decides which would fire, and how strongly, if your words really happened to the fly (or none). 2. The simulation runs in your browser. 3. A report is measured from the spikes: firing of feeding, escape, grooming and walking neurons, reward and punishment dopamine neurons, octopamine neurons. The mood word is a fixed rule over that report. 4. Your LLM writes the fly's reply from the report alone.</p>
     <h3>Use it from any agent (MCP)</h3>
     <p>Run <code>npm run serve</code>, then add <code>${mcp}</code> as a Streamable HTTP MCP server, e.g. <code>claude mcp add --transport http flybrain ${mcp}</code>. Runs that agents start appear here live.</p>
     <h3>Sources</h3>

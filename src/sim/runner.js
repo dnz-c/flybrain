@@ -16,11 +16,11 @@ export function createContext({ conn, neurons, groups }) {
 // hooks: onFrames({fromFrame, offsets, spikes}), pause() -> Promise (yield between chunks), cancelled() -> bool
 export async function runJob(ctx, job, hooks = {}) {
   const model = MODELS[job.model] ? job.model : DEFAULT_MODEL;
-  const { program, warnings } = validateProgram(job.program, ctx.groups);
+  const { program, warnings } = validateProgram(job.program, ctx.groups, ctx.neurons);
   if (ctx.modelKey !== model) { ctx.brain.setModel(modelSetup(model, ctx.neurons)); ctx.modelKey = model; }
   const seed = Number.isInteger(job.seed) ? job.seed : 1;
   const b = ctx.brain;
-  b.start({ stimuli: toEngineStimuli(program, ctx.groups), durationMs: program.duration_ms, seed, silence: job.silence });
+  b.start({ stimuli: toEngineStimuli(program, ctx.groups, ctx.neurons), durationMs: program.duration_ms, seed, silence: job.silence });
 
   const steps = Math.round(CHUNK_MS / b.p.dt);
   let sent = 0, busy = 0;

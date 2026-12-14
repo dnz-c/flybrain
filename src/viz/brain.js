@@ -34,6 +34,8 @@ const fragmentShader = /* glsl */ `
     gl_FragColor = vec4(vColor * (1.0 - r2 * 3.2), 1.0);
   }`;
 
+
+const LABEL_H = 19; // px between stacked labels (a label is ~18 px tall)
 export class BrainView {
   constructor(container, neurons) {
     this.container = container;
@@ -187,11 +189,21 @@ export class BrainView {
     if (this.labels.length) {
       const w = this.container.clientWidth, h = this.container.clientHeight;
       const v = new THREE.Vector3();
+      const placed = []; // label boxes already on screen this frame; later labels step down to clear them
       for (const l of this.labels) {
         v.copy(l.v).project(this.camera);
         const show = l.on !== false && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
         l.el.style.display = show ? '' : 'none';
-        if (show) l.el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+        if (!show) continue;
+        if (!l.w) l.w = l.el.offsetWidth;
+        const x = ((v.x + 1) / 2) * w;
+        let y = ((1 - v.y) / 2) * h;
+        for (let k = 0; k < placed.length; k++) {
+          const p = placed[k];
+          if (x < p.x + p.w && p.x < x + l.w && Math.abs(y - p.y) < LABEL_H) { y = p.y + LABEL_H; k = -1; }
+        }
+        placed.push({ x, y, w: l.w || 80 });
+        l.el.style.transform = `translate(${x}px, ${y}px)`;
       }
     }
   }

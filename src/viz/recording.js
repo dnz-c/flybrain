@@ -1,12 +1,13 @@
 // A run's spikes as they stream in, indexed for replay: per 1 ms frame, plus per-row spike lists for the
 // raster and per-frame counts for the live meters.
 import { BEHAVIOURS, FEELINGS, RATE_FLOOR } from '../protocol/report.js';
+import { resolveStimulus } from '../protocol/stimulus.js';
 
 const WINDOW_MS = 50; // live meters average over the last 50 ms of simulated time
 
 export class Recording {
-  // program: validated program; groups: groups.json; model: model key; n: neuron count
-  constructor({ program, groups, model, n, source = 'local', title = '' }) {
+  // program: validated program; groups: groups.json; model: model key; n: neuron count; neurons: the neuron table
+  constructor({ program, groups, model, n, neurons = null, source = 'local', title = '' }) {
     this.program = program;
     this.groups = groups;
     this.model = model;
@@ -21,15 +22,14 @@ export class Recording {
     this.report = null;
     this.counts = null;
 
-    // Rows: stimulated channels first (magenta), then readout groups (green).
-    const chan = new Map(groups.channels.map(c => [c.key, c]));
+    // Rows: stimulated senses and directly activated neurons first (magenta), then readout groups (green).
     const seen = new Set();
     this.rows = [];
     for (const s of program.stimuli) {
-      if (seen.has(s.channel)) continue;
-      seen.add(s.channel);
-      const c = chan.get(s.channel);
-      this.rows.push({ key: c.key, label: c.label, kind: 'stim', idx: c.idx, ticks: [] });
+      const t = resolveStimulus(s, groups, neurons);
+      if (seen.has(t.key)) continue;
+      seen.add(t.key);
+      this.rows.push({ key: t.key, label: t.label, kind: 'stim', direct: t.kind === 'direct', idx: t.idx, ticks: [] });
     }
     for (const r of groups.readouts) this.rows.push({ key: r.key, label: r.label, kind: 'readout', idx: r.idx, ticks: [] });
     this.stimulated = new Uint8Array(n);

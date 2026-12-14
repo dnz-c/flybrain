@@ -13,6 +13,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { loadNeurons, loadGroups } from '../src/sim/load-node.js';
 import { channelList, LIMITS } from '../src/protocol/stimulus.js';
+import { sensoryCatalogue, describeSense, choosableSenses } from '../src/protocol/senses.js';
 import { MODELS, DEFAULT_MODEL } from '../src/sim/models.js';
 import { DECODE_SYSTEM } from '../src/protocol/prompts.js';
 import { handleProxy } from '../src/llm/providers.js';
@@ -117,6 +118,11 @@ function setSilenced({ cell_types = [], groups: keys = [], clear = false }) {
 /* ---------- MCP ---------- */
 const channelInfo = () => ({
   channels: channelList(groups),
+  sensory_neurons: {
+    about: 'Every sensory neuron type in the connectome. To reach the fly as the world would, give a stimulus one of these as cell_type, alone or combined (e.g. several olfactory glomeruli for a fruit odour). channels above are ready-made sets, and the only way to show visual events such as looming.',
+    types: choosableSenses(sensoryCatalogue(neurons)).map(e => ({ cell_type: e.name, neurons: e.count, modality: e.modality, detects: describeSense(e) || undefined })),
+  },
+  direct_activation: 'Any other neuron can be switched on directly (like optogenetics): give a stimulus a cell_type from find_neurons (e.g. "DNp01") or root_ids (FlyWire root ids as strings). That skips the senses; the report marks it as direct.',
   readouts: groups.readouts.map(r => ({ key: r.key, label: r.label, role: r.role, about: r.about, neurons: r.idx.length })),
   models: Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, { label: m.label, about: m.about }])),
   default_model: DEFAULT_MODEL,
@@ -133,17 +139,19 @@ function buildMcp() {
 
   mcp.registerTool('list_sensory_channels', {
     title: 'List sensory channels',
-    description: 'Lists the sensory channels you can stimulate (taste, smell, touch/wind, hearing, vision, temperature), the readout neuron groups the report measures, and the two model versions.',
+    description: 'Lists what can reach the fly: ready-made sensory channels (taste, smell, touch/wind, hearing, vision, temperature) and every sensory neuron type in the connectome (about 200: olfactory glomeruli, taste, heat, humidity, hearing, bristles, photoreceptors), plus how to activate any other neurons directly, the readout neuron groups the report measures, and the two model versions.',
     annotations: { readOnlyHint: true },
   }, async () => text(channelInfo()));
 
   mcp.registerTool('stimulate_fly', {
     title: 'Stimulate the fly brain',
-    description: `Drives sensory neurons with Poisson spike trains, simulates the whole brain (138,639 neurons) and returns a report measured from the spikes: behaviour drives (feed, escape, groom, walk, back up, turn), functional "feelings" (appetite, alarm, irritation, reward, punishment, arousal), a mood word from a fixed rule, readout firing rates, the most active cell types, and whether runaway activity occurred. rate_hz: 50 faint, 150 clear, ${LIMITS.maxRateHz} max. Total duration up to ${LIMITS.maxDurationMs} ms. An empty stimuli list runs the brain with no input. Open pages of the FlyBrain app replay the run in 3D.`,
+    description: `Drives neurons with Poisson spike trains, simulates the whole brain (138,639 neurons) and returns a report measured from the spikes: behaviour drives (feed, escape, groom, walk, back up, turn), functional "feelings" (appetite, alarm, irritation, reward, punishment, arousal), a mood word from a fixed rule, readout firing rates, the most active cell types, and whether runaway activity occurred. rate_hz: 50 faint, 150 clear, ${LIMITS.maxRateHz} max. Total duration up to ${LIMITS.maxDurationMs} ms. An empty stimuli list runs the brain with no input. Each stimulus has exactly one target: channel (a sense, as the fly would experience it), cell_type (every neuron of a FlyWire cell type, switched on directly like optogenetics; find names with find_neurons) or root_ids (up to ${LIMITS.maxListed} FlyWire root ids, as strings). Open pages of the FlyBrain app replay the run in 3D.`,
     inputSchema: {
       stimuli: z.array(z.object({
-        channel: z.string().describe('channel key from list_sensory_channels, e.g. "sugar", "looming", "wind"'),
-        rate_hz: z.number().positive().max(LIMITS.maxRateHz).optional().describe('firing rate of the stimulated sensory neurons (default 150)'),
+        channel: z.string().optional().describe('a sense: channel key from list_sensory_channels, e.g. "sugar", "looming", "wind"'),
+        cell_type: z.string().optional().describe('or: an exact FlyWire cell type to switch on directly, e.g. "DNp01" (giant fiber), "MDN", "PAM08"'),
+        root_ids: z.array(z.string()).max(LIMITS.maxListed).optional().describe('or: FlyWire root ids (strings) of individual neurons to switch on directly'),
+        rate_hz: z.number().positive().max(LIMITS.maxRateHz).optional().describe('Poisson input rate driving the target neurons (default 150)'),
         onset_ms: z.number().min(0).optional().describe('when the stimulus starts (default 0)'),
         duration_ms: z.number().positive().optional().describe('how long it lasts (default 500)'),
       })).max(LIMITS.maxStimuli),
@@ -185,7 +193,7 @@ function buildMcp() {
       role: 'user',
       content: {
         type: 'text',
-        text: `${question ? `Someone said to the fly: "${question}"\n\n` : ''}1. Call list_sensory_channels. 2. Decide what, if anything, the fly would physically sense (it understands no words; facts and abstract questions mean no stimulus). 3. Call stimulate_fly. 4. Answer from the report only, following these rules:\n\n${DECODE_SYSTEM}`,
+        text: `${question ? `Someone said to the fly: "${question}"\n\n` : ''}1. Call list_sensory_channels. 2. Decide what, if anything, would physically reach the fly and which of its sensory neurons detect it: ready-made channels, or sensory neuron types (as cell_type), combined the way a real stimulus would. It understands no words; facts and abstract questions mean no stimulus. Don't switch on non-sensory neurons here: the brain has to produce the reaction itself. 3. Call stimulate_fly. 4. Answer from the report only, following these rules:\n\n${DECODE_SYSTEM}`,
       },
     }],
   }));

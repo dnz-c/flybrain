@@ -1,5 +1,6 @@
 // Turns a simulation result into the "brain report": the only thing the decoder LLM may base the fly's
 // answer on. Everything here is measured from spikes; the mood word is a fixed rule, not model output.
+import { resolveStimulus } from './stimulus.js';
 
 export const RATE_FLOOR = 10; // Hz: a readout's reference rate is never below this, so a trickle can't read as "max"
 const RUNAWAY_SPIKES_PER_S = 3000; // downstream spikes/s still firing >= 100 ms after all input stopped
@@ -30,10 +31,11 @@ export function buildReport({ result, program, groups, neurons, modelKey, calibr
   const n = neurons.meta.n;
   const frames = result.frames;
   const fo = result.frameOffsets, sp = result.spikes;
-  const chanByKey = new Map(groups.channels.map(c => [c.key, c]));
+  const targets = program.stimuli.map(s => resolveStimulus(s, groups, neurons));
+  const direct = targets.some(t => t.kind === 'direct');
 
   const stimulated = new Uint8Array(n);
-  for (const s of program.stimuli) for (const i of chanByKey.get(s.channel).idx) stimulated[i] = 1;
+  for (const t of targets) for (const i of t.idx) stimulated[i] = 1;
 
   // Response window: from the first stimulus onset to 50 ms after the last offset (whole run if no input).
   const firstOn = program.stimuli.length ? Math.min(...program.stimuli.map(s => s.onset_ms)) : 0;
@@ -128,10 +130,14 @@ export function buildReport({ result, program, groups, neurons, modelKey, calibr
   return {
     model: modelKey,
     duration_ms: Math.round(result.durationMs),
-    stimuli: program.stimuli.map(s => ({ ...s, label: chanByKey.get(s.channel).label, neurons: chanByKey.get(s.channel).idx.length })),
+    stimuli: program.stimuli.map((s, k) => {
+      const { neurons: listed, ...rest } = s;
+      return { ...rest, ...(listed ? { root_ids: listed.map(i => neurons.rootIds?.[i] ?? String(i)) } : {}), label: targets[k].label, kind: targets[k].kind, ...(targets[k].about ? { about: targets[k].about } : {}), neurons: targets[k].idx.length };
+    }),
+    ...(direct ? { direct_activation: 'Some neurons were switched on directly by the experimenter, not through a sense (like optogenetic activation). Their own firing is the input, not a response.' } : {}),
     brain: {
       neurons_total: n,
-      sensory_neurons_stimulated_fired: stimFired,
+      stimulated_neurons_fired: stimFired,
       downstream_neurons_fired: downstreamFired,
       percent_of_brain_fired: r2((100 * (stimFired + downstreamFired)) / n),
       total_spikes: total,
