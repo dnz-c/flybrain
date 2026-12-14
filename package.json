@@ -1,0 +1,36 @@
+{
+  "name": "flybrain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Whole-brain Drosophila spiking simulation (FlyWire v783 + Shiu et al. 2024 LIF model) that answers through any LLM, with live 3D neuron firing.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dnz-c/flybrain.git"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "fetch-data": "node scripts/fetch-data.mjs",
+    "data": "node scripts/build-data.mjs",
+    "calibrate": "node scripts/calibrate.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "serve": "node server/index.mjs",
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "three": "^0.187.0",
+    "ws": "^8.23.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "hyparquet": "^1.35.1",
+    "hyparquet-compressors": "^1.1.5",
+    "vite": "^8.4.3"
+  }
+}

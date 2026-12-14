@@ -1,0 +1,23 @@
+{
+ "format": "flybrain-csr-v1",
+ "n": 138639,
+ "m": 15091983,
+ "synapses": 54492922,
+ "source": "FlyWire v783 via Shiu et al. 2024 (Connectivity_783.parquet)",
+ "shards": [
+  {
+   "file": "conn-0.bin.gz",
+   "neuronStart": 0,
+   "neuronEnd": 102514,
+   "edges": 11159536,
+   "bytes": 24073345
+  },
+  {
+   "file": "conn-1.bin.gz",
+   "neuronStart": 102514,
+   "neuronEnd": 138639,
+   "edges": 3932447,
+   "bytes": 8460202
+  }
+ ]
+}

@@ -1,0 +1,88 @@
+// Named neuron sets. Stimulus channels are driven with Poisson input; readouts are measured.
+// Selectors: ids (FlyWire v783 root IDs), cell_type, cell_type_re, cell_class, cell_sub_class, top_nt, super_class.
+// Every key in a selector must match (AND); a list of selectors in `any` is OR'd.
+
+// Labellar GRN lists from Shiu et al. 2024 (figures.ipynb, FlyWire 630). The IDs that
+// survived unchanged into v783 are kept; build-data drops (and reports) the rest.
+const SHIU_SUGAR = ['720575940624963786','720575940630233916','720575940637568838','720575940638202345','720575940617000768','720575940630797113','720575940632889389','720575940621754367','720575940621502051','720575940640649691','720575940639332736','720575940616885538','720575940639198653','720575940620900446','720575940617937543','720575940632425919','720575940633143833','720575940612670570','720575940628853239','720575940629176663','720575940611875570'];
+const SHIU_BITTER = ['720575940621778381','720575940602353632','720575940617094208','720575940619197093','720575940626287336','720575940618600651','720575940627692048','720575940630195909','720575940646212996','720575940610483162','720575940645743412','720575940627578156','720575940622298631','720575940621008895','720575940629146711','720575940610259370','720575940610481370','720575940619028208','720575940614281266','720575940613061118','720575940604027168'];
+const SHIU_WATER = ['720575940612950568','720575940631898285','720575940606002609','720575940612579053','720575940622902535','720575940616177458','720575940660292225','720575940622486922','720575940613786774','720575940629852866','720575940625861168','720575940613996959','720575940617857694','720575940644965399','720575940625203504','720575940630553415','720575940635172191','720575940634796536'];
+const SHIU_IR94E = ['720575940614211295','720575940638218173','720575940628832256','720575940626016017','720575940621375231','720575940612920386','720575940614273292','720575940628198503','720575940626241636','720575940619387814','720575940624604560','720575940615274425','720575940610683315','720575940627265265','720575940624079544','720575940629211607','720575940615089369','720575940631082124'];
+
+export const channels = [
+  { key: 'sugar', label: 'Sugar taste', sense: 'taste',
+    about: 'Labellar sugar-sensing gustatory receptor neurons (the set used by Shiu et al. 2024). Sweet food touching the proboscis.',
+    sel: { ids: SHIU_SUGAR } },
+  { key: 'bitter', label: 'Bitter taste', sense: 'taste',
+    about: 'Labellar bitter GRNs (Shiu et al. 2024). Bitter or toxic food such as caffeine or quinine.',
+    sel: { ids: SHIU_BITTER } },
+  { key: 'water', label: 'Water taste', sense: 'taste',
+    about: 'Labellar water GRNs (Shiu et al. 2024). Plain water on the proboscis; matters most to a thirsty fly.',
+    sel: { ids: SHIU_WATER } },
+  { key: 'salt', label: 'Low-salt taste', sense: 'taste',
+    about: 'Ir94e labellar GRNs (Shiu et al. 2024), tuned to low salt concentrations.',
+    sel: { ids: SHIU_IR94E } },
+  { key: 'vinegar', label: 'Fruity/vinegar smell', sense: 'smell',
+    about: 'Olfactory receptor neurons of glomeruli DM1, DM4 and DP1m, which respond to apple-cider vinegar and fermenting fruit: food odours.',
+    sel: { any: [{ cell_type: 'ORN_DM1' }, { cell_type: 'ORN_DM4' }, { cell_type: 'ORN_DP1m' }] } },
+  { key: 'geosmin', label: 'Mould smell (geosmin)', sense: 'smell',
+    about: 'ORNs of glomerulus DA2, dedicated to geosmin, the smell of harmful moulds and bacteria. Innately aversive.',
+    sel: { cell_type: 'ORN_DA2' } },
+  { key: 'co2', label: 'CO₂', sense: 'smell',
+    about: 'ORNs of the V glomerulus (Gr21a/Gr63a), which detect carbon dioxide, a stress odour for flies.',
+    sel: { cell_type: 'ORN_V' } },
+  { key: 'wind', label: 'Wind / antenna touch', sense: 'touch',
+    about: "Johnston's organ C/E neurons (wind and gravity sensing) that detect static deflection of the antenna. Activating them triggers antennal grooming.",
+    sel: { cell_sub_class: 'wind_gravity' } },
+  { key: 'sound', label: 'Sound / courtship song', sense: 'hearing',
+    about: "Johnston's organ A/B auditory neurons that detect antennal vibration such as courtship song.",
+    sel: { cell_sub_class: 'auditory' } },
+  { key: 'looming', label: 'Looming shadow', sense: 'vision',
+    about: 'LC4 and LPLC2 visual projection neurons, which detect an object expanding toward the fly, such as a predator or a swatter.',
+    sel: { any: [{ cell_type: 'LC4' }, { cell_type: 'LPLC2' }] } },
+  { key: 'dimming', label: 'Sudden darkness', sense: 'vision',
+    about: 'Lamina monopolar cells L1-L3 of both eyes, which depolarize when light dims: the whole visual field suddenly going dark.',
+    sel: { any: [{ cell_type: 'L1' }, { cell_type: 'L2' }, { cell_type: 'L3' }] } },
+  { key: 'heat', label: 'Heat', sense: 'temperature',
+    about: 'Hot-sensing thermoreceptor neurons in the arista (TRN_VP2).',
+    sel: { cell_type: 'TRN_VP2' } },
+  { key: 'cold', label: 'Cold', sense: 'temperature',
+    about: 'Cold-sensing thermoreceptor neurons in the arista (TRN_VP3a/b).',
+    sel: { any: [{ cell_type: 'TRN_VP3a' }, { cell_type: 'TRN_VP3b' }] } },
+];
+
+export const readouts = [
+  { key: 'mn9', label: 'MN9 (proboscis extension)', role: 'feed',
+    about: 'Motor neuron 9, which extends the proboscis to feed. The headline output in Shiu et al. 2024. FlyWire type CB0701.',
+    sel: { cell_type: 'CB0701' } },
+  { key: 'proboscis', label: 'Proboscis & ingestion motor neurons', role: 'feed',
+    about: 'All brain motor neurons for the proboscis, ingestion and the pharynx.',
+    sel: { any: [{ cell_sub_class: 'proboscis_motor_neuron' }, { cell_sub_class: 'ingestion_motor_neuron' }, { cell_sub_class: 'haustellum_motor_neuron' }] } },
+  { key: 'gf', label: 'Giant fiber (DNp01)', role: 'escape',
+    about: 'The giant fiber descending neurons, which command the fast escape jump.',
+    sel: { cell_type: 'DNp01' } },
+  { key: 'escape_dn', label: 'Looming-escape DNs', role: 'escape',
+    about: 'DNp02, DNp04 and DNp11, descending neurons that carry looming signals to the escape circuits.',
+    sel: { any: [{ cell_type: 'DNp02' }, { cell_type: 'DNp04' }, { cell_type: 'DNp11' }] } },
+  { key: 'groom_dn', label: 'Antennal-grooming DNs', role: 'groom',
+    about: 'Descending neurons most strongly driven by the JO-C/E (wind) channel in this model, the pathway Shiu et al. 2024 linked to antennal grooming. Chosen automatically by calibrate.',
+    sel: { calibrated: 'wind' } },
+  { key: 'walk_fwd', label: 'Forward-walking DNs', role: 'walk',
+    about: 'DNp09 (P9) and DNg100 (BDN2), which drive forward walking.',
+    sel: { any: [{ cell_type: 'DNp09' }, { cell_type: 'DNg100' }] } },
+  { key: 'walk_back', label: 'Moonwalker DNs (backing up)', role: 'walk',
+    about: 'MDN, the moonwalker descending neurons, which make the fly walk backward.',
+    sel: { cell_type: 'MDN' } },
+  { key: 'steer', label: 'Steering DNs', role: 'walk',
+    about: 'DNa01 and DNa02, which steer turning while walking.',
+    sel: { any: [{ cell_type: 'DNa01' }, { cell_type: 'DNa02' }] } },
+  { key: 'pam', label: 'PAM dopamine neurons (reward)', role: 'feeling',
+    about: 'Protocerebral anterior medial dopaminergic neurons, which signal reward to the mushroom body.',
+    sel: { cell_type_re: '^PAM\\d' } },
+  { key: 'ppl1', label: 'PPL1 dopamine neurons (punishment)', role: 'feeling',
+    about: 'PPL1 dopaminergic neurons, which signal punishment and aversion to the mushroom body.',
+    sel: { cell_type_re: '^PPL1\\d' } },
+  { key: 'oa', label: 'Octopamine neurons (arousal)', role: 'feeling',
+    about: "Octopaminergic neurons (OA-VUM, OA-ASM, OA-AL2...), the insect equivalent of noradrenaline: arousal and 'fight or flight'.",
+    sel: { cell_type_re: '^OA-' } },
+];

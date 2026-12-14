@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FlyBrain · a whole fruit-fly brain that answers through any LLM</title>
+  <meta name="description" content="138,639 simulated neurons from the FlyWire connectome. Ask the fly something: an LLM of your choice turns it into sensations, the brain runs, and the LLM speaks only from what the neurons did." />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <strong>FlyBrain</strong>
+      <span class="sub">whole-brain <i>Drosophila</i> simulation · FlyWire v783</span>
+    </div>
+    <div class="top-controls">
+      <label class="model-pick" title="Which version of the spiking model to run">Brain model
+        <select id="brain-model"></select>
+      </label>
+      <button id="llm-button" class="pill" type="button"><span class="dot"></span><span id="llm-label">No LLM set</span></button>
+      <span id="live-badge" class="pill live" hidden><span class="dot"></span><span id="live-label">Live</span></span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section id="stage" class="stage" aria-label="3D view of the fly brain">
+      <div id="loading" class="loading">
+        <div class="loading-title">Loading the connectome</div>
+        <div class="loading-bar"><span id="loading-fill"></span></div>
+        <div id="loading-text" class="loading-text">138,639 neurons · 54.5 million synapses</div>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="sw base"></i>neuron</span>
+        <span><i class="sw fire"></i>spiking</span>
+        <span><i class="sw stim"></i>stimulated input</span>
+      </div>
+      <div class="views">
+        <button data-view="front" type="button">Front</button>
+        <button data-view="top" type="button">Top</button>
+        <button data-view="side" type="button">Side</button>
+        <button data-view="oblique" type="button">3/4</button>
+      </div>
+      <div id="inspector" class="inspector" hidden></div>
+      <div class="transport">
+        <button id="play" type="button" class="icon" title="Play / pause (space)" disabled>▶</button>
+        <span id="clock" class="clock">0 / 0 ms</span>
+        <input id="scrub" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Scrub through the run" />
+        <label class="speed">speed
+          <select id="speed">
+            <option value="0.05">0.05×</option>
+            <option value="0.1">0.1×</option>
+            <option value="0.2" selected>0.2×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1">1×</option>
+          </select>
+        </label>
+        <span id="run-status" class="run-status"></span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="ask" aria-selected="true" type="button">Ask the fly</button>
+        <button role="tab" data-tab="manual" aria-selected="false" type="button">Stimulate by hand</button>
+      </div>
+
+      <section id="tab-ask" class="tab-body">
+        <div id="chat" class="chat" aria-live="polite">
+          <div class="chat-intro">
+            <p>Say something to the fly. An LLM turns it into things a fly can actually sense (sugar, a looming shadow, a puff of wind…), the whole simulated brain runs, and the LLM then speaks for the fly using <em>only</em> what its neurons measurably did.</p>
+            <div class="suggestions">
+              <button type="button">Here's a drop of sugar water. Hungry?</button>
+              <button type="button">A huge shadow is swooping toward you!</button>
+              <button type="button">I'm blowing gently on your antennae.</button>
+              <button type="button">This banana smells like it's fermenting.</button>
+              <button type="button">What's the capital of France?</button>
+            </div>
+          </div>
+        </div>
+        <form id="ask-form" class="ask">
+          <input id="ask-input" autocomplete="off" placeholder="Say something to the fly…" />
+          <button type="submit" id="ask-send">Ask</button>
+        </form>
+      </section>
+
+      <section id="tab-manual" class="tab-body" hidden>
+        <div class="manual-presets">
+          <button type="button" data-preset="sugar">Sugar</button>
+          <button type="button" data-preset="bitter">Bitter</button>
+          <button type="button" data-preset="looming">Looming shadow</button>
+          <button type="button" data-preset="wind">Wind on antennae</button>
+          <button type="button" data-preset="sugar+looming">Sugar, then a shadow</button>
+          <button type="button" data-preset="none">Nothing</button>
+        </div>
+        <div id="channels" class="channels"></div>
+        <div class="manual-row">
+          <label>stimulus <input id="m-dur" type="number" min="50" max="1800" step="50" value="400" /> ms</label>
+          <label>seed <input id="m-seed" type="number" min="1" step="1" value="1" /></label>
+          <button id="m-run" type="button" class="primary" disabled>Run</button>
+        </div>
+        <button id="m-describe" type="button" class="link" hidden>Have the LLM say how the fly reacted</button>
+        <div id="m-out" class="manual-out"></div>
+      </section>
+
+      <section class="state">
+        <div class="mood-row">
+          <div>
+            <div class="eyebrow">Mood (fixed rule over the readouts)</div>
+            <div id="mood" class="mood">—</div>
+          </div>
+          <div id="brain-stats" class="brain-stats"></div>
+        </div>
+        <div class="meter-cols">
+          <div>
+            <div class="eyebrow">Feelings <span class="hint">functional readouts, 0–1</span></div>
+            <div id="feelings"></div>
+          </div>
+          <div>
+            <div class="eyebrow">Behaviour drives</div>
+            <div id="behaviours"></div>
+          </div>
+        </div>
+        <div id="runaway" class="warning" hidden></div>
+      </section>
+
+      <section class="raster-wrap">
+        <div class="eyebrow">Spikes: inputs (magenta) and readout neurons (green)</div>
+        <div id="raster" class="raster"></div>
+      </section>
+
+      <details class="types">
+        <summary>Most active cell types in this run</summary>
+        <ol id="top-types"></ol>
+      </details>
+
+      <footer class="honesty">
+        <b>What is real here:</b> every spike comes from a simulation of the complete FlyWire connectome (138,639 neurons) with the leaky integrate-and-fire model of Shiu et al. (2024).
+        <b>What is not:</b> the words are written by the LLM you chose, which sees only the measured brain report. "Feelings" are activity in motor, dopamine and octopamine neurons, not evidence of experience.
+        <a href="#about" id="about-link">About the model</a>
+      </footer>
+    </aside>
+  </main>
+
+  <dialog id="settings" class="dialog">
+    <form method="dialog">
+      <h2>Connect an LLM</h2>
+      <p class="muted">Any model works. The page calls the provider straight from your browser with your key; nothing goes anywhere else.</p>
+      <label>Provider <select name="preset"></select></label>
+      <p class="preset-note muted"></p>
+      <label>Base URL <input name="baseUrl" autocomplete="off" spellcheck="false" /></label>
+      <label>Model
+        <span class="with-button"><input name="model" list="model-list" autocomplete="off" spellcheck="false" placeholder="type an id or list them" /><button type="button" data-act="list">List models</button></span>
+        <datalist id="model-list"></datalist>
+      </label>
+      <label>API key <input name="apiKey" type="password" autocomplete="off" spellcheck="false" /></label>
+      <label class="check"><input type="checkbox" name="remember" /> Remember the key in this browser (localStorage)</label>
+      <label class="check"><input type="checkbox" name="viaServer" disabled /> Route calls through the local FlyBrain server</label>
+      <p class="via-note muted"></p>
+      <label class="effort-row">Effort <select name="effort"></select></label>
+      <p class="status"></p>
+      <div class="dialog-actions">
+        <button type="button" data-act="clear" class="link">Forget settings</button>
+        <span class="grow"></span>
+        <button type="button" data-act="cancel">Cancel</button>
+        <button type="submit" data-act="save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="about" class="dialog wide">
+    <form method="dialog">
+      <h2>About FlyBrain</h2>
+      <div id="about-body"></div>
+      <div class="dialog-actions"><span class="grow"></span><button class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

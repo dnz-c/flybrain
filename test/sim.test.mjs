@@ -1,0 +1,95 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadConnectome, loadNeurons, loadGroups } from '../src/sim/load-node.js';
+import { Brain } from '../src/sim/lif.js';
+import { modelSetup } from '../src/sim/models.js';
+import { validateProgram, toEngineStimuli } from '../src/protocol/stimulus.js';
+import { buildReport } from '../src/protocol/report.js';
+
+let conn, neurons, groups, brain;
+before(() => {
+  ({ conn } = loadConnectome());
+  neurons = loadNeurons();
+  groups = loadGroups();
+  brain = new Brain(conn);
+});
+
+const ro = key => groups.readouts.find(r => r.key === key).idx;
+function simulate(model, stimuli, durationMs = 1000, seed = 1) {
+  const { program } = validateProgram({ stimuli, duration_ms: durationMs }, groups);
+  brain.setModel(modelSetup(model, neurons));
+  const result = brain.runAll({ stimuli: toEngineStimuli(program, groups), durationMs: program.duration_ms, seed });
+  return { result, program, report: buildReport({ result, program, groups, neurons, modelKey: model, calibration: groups.calibration }) };
+}
+const rateOf = (result, idx, ms) => idx.reduce((a, i) => a + result.counts[i], 0) / idx.length / (ms / 1000);
+
+test('connectome decodes completely', () => {
+  assert.equal(conn.n, 138639);
+  assert.equal(conn.m, 15091983);
+  assert.equal(conn.offsets[conn.n], conn.m);
+});
+
+test('no input: the brain stays silent', () => {
+  const { result } = simulate('shiu2024', [], 300);
+  assert.equal(result.spikes.length, 0);
+});
+
+test('Shiu et al. 2024: sugar GRNs at 150 Hz drive MN9; bitter does not', () => {
+  const sugar = simulate('shiu2024', [{ channel: 'sugar', rate_hz: 150, duration_ms: 1000 }], 1000);
+  const mn9 = ro('mn9');
+  for (const i of mn9) assert.ok(sugar.result.counts[i] > 20, `MN9 neuron ${i} fired ${sugar.result.counts[i]} spikes`);
+  const bitter = simulate('shiu2024', [{ channel: 'bitter', rate_hz: 150, duration_ms: 1000 }], 1000);
+  assert.equal(mn9.reduce((a, i) => a + bitter.result.counts[i], 0), 0);
+});
+
+test('looming drives the giant fiber (both models)', () => {
+  for (const model of ['shiu2024', 'stabilized']) {
+    const { result } = simulate(model, [{ channel: 'looming', rate_hz: 150, duration_ms: 500 }], 700);
+    assert.ok(rateOf(result, ro('gf'), 500) > 50, `${model}: GF rate ${rateOf(result, ro('gf'), 500)}`);
+  }
+});
+
+test('stabilized model keeps feeding and grooming responses', () => {
+  const sugar = simulate('stabilized', [{ channel: 'sugar', rate_hz: 150, duration_ms: 500 }], 700);
+  assert.ok(rateOf(sugar.result, ro('mn9'), 500) > 15);
+  assert.equal(sugar.report.mood, 'hungry');
+  const wind = simulate('stabilized', [{ channel: 'wind', rate_hz: 150, duration_ms: 500 }], 700);
+  assert.ok(rateOf(wind.result, ro('groom_dn'), 500) > 10);
+});
+
+test('runaway detection: original model + heat self-sustains; stabilized geosmin does not', () => {
+  const heat = simulate('shiu2024', [{ channel: 'heat', rate_hz: 150, duration_ms: 200 }], 600);
+  assert.equal(heat.report.runaway.detected, true);
+  assert.equal(heat.report.mood, 'overwhelmed');
+  const geo = simulate('stabilized', [{ channel: 'geosmin', rate_hz: 150, duration_ms: 200 }], 600);
+  assert.equal(geo.report.runaway.detected, false);
+});
+
+test('same seed gives identical spikes; different seed differs', () => {
+  const s = [{ channel: 'sugar', rate_hz: 100, duration_ms: 300 }];
+  const a = simulate('stabilized', s, 400, 5).result.spikes;
+  const b = simulate('stabilized', s, 400, 5).result.spikes;
+  const c = simulate('stabilized', s, 400, 6).result.spikes;
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(a, c);
+});
+
+test('stimulus validation clamps, drops unknown channels and keeps a quiet tail', () => {
+  const { program, warnings } = validateProgram({ stimuli: [
+    { channel: 'sugar', rate_hz: 999, duration_ms: 5000 },
+    { channel: 'telepathy', rate_hz: 100 },
+  ], duration_ms: 100 }, groups);
+  assert.equal(program.stimuli.length, 1);
+  assert.equal(program.stimuli[0].rate_hz, 300);
+  assert.ok(program.duration_ms <= 2000);
+  assert.ok(program.duration_ms >= program.stimuli[0].onset_ms + program.stimuli[0].duration_ms + 150);
+  assert.ok(warnings.some(w => w.includes('telepathy')));
+});
+
+test('benchmark: ms per simulated second', () => {
+  for (const [model, channel] of [['stabilized', 'looming'], ['stabilized', 'dimming'], ['shiu2024', 'vinegar']]) {
+    const t = Date.now();
+    simulate(model, [{ channel, rate_hz: 150, duration_ms: 1000 }], 1000);
+    console.log(`  ${model}/${channel}: ${Date.now() - t} ms per simulated second`);
+  }
+});
