@@ -64,5 +64,10 @@ export async function openaiModels(cfg) {
   if (!res.ok) throw new Error(`Listing models failed: ${await readError(res)}`);
   const j = await res.json();
   const list = Array.isArray(j) ? j : j.data || j.models || [];
-  return list.map(m => m.id || m.name || m.model).filter(Boolean).sort();
+  const ids = [...new Set(list.map(m => m.id || m.name || m.model).filter(Boolean))].sort();
+  const chat = ids.filter(id => !NOT_CHAT.test(id));
+  return chat.length ? chat : ids;
 }
+
+// Model ids that can't answer a chat completion (embeddings, speech, images, moderation, legacy completions).
+export const NOT_CHAT = /embed|whisper|tts|transcribe|realtime|audio|dall-e|image|sora|moderation|davinci|babbage/i;

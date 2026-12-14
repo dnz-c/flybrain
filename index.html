@@ -149,8 +149,8 @@
       <p class="preset-note muted"></p>
       <label>Base URL <input name="baseUrl" autocomplete="off" spellcheck="false" /></label>
       <label>Model
-        <span class="with-button"><input name="model" list="model-list" autocomplete="off" spellcheck="false" placeholder="type an id or list them" /><button type="button" data-act="list">List models</button></span>
-        <datalist id="model-list"></datalist>
+        <span class="with-button"><input name="model" autocomplete="off" spellcheck="false" placeholder="type a model id, or press List models" /><button type="button" data-act="list">List models</button></span>
+        <select name="modelPick" class="model-pick" hidden aria-label="Models this provider offers"></select>
       </label>
       <label>API key <input name="apiKey" type="password" autocomplete="off" spellcheck="false" /></label>
       <label class="check"><input type="checkbox" name="remember" /> Remember the key in this browser (localStorage)</label>

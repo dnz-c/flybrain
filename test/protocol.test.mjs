@@ -89,3 +89,17 @@ test('mood is a fixed rule over the feelings', () => {
 test('LLM proxy rejects unknown providers', async () => {
   await assert.rejects(handleProxy({ op: 'complete', cfg: { kind: 'nope' }, req: {} }), /Unknown provider/);
 });
+
+test('OpenAI-style model lists drop models that cannot chat', async () => {
+  const { openaiModels } = await import('../src/llm/openai-compat.js');
+  const real = globalThis.fetch;
+  const reply = ids => async () => new Response(JSON.stringify({ data: ids.map(id => ({ id, object: 'model' })) }), { status: 200 });
+  try {
+    globalThis.fetch = reply(['whisper-1', 'gpt-5', 'chat-latest', 'text-embedding-3-small', 'gpt-image-1', 'tts-1-hd', 'omni-moderation-latest', 'gpt-5-mini', 'gpt-5']);
+    assert.deepEqual(await openaiModels({ baseUrl: 'https://api.example/v1', apiKey: 'k' }), ['chat-latest', 'gpt-5', 'gpt-5-mini']);
+    globalThis.fetch = reply(['nomic-embed-text']);   // nothing chat-like left: show everything rather than nothing
+    assert.deepEqual(await openaiModels({ baseUrl: 'http://localhost:11434/v1' }), ['nomic-embed-text']);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

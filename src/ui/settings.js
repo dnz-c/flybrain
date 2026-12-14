@@ -15,6 +15,8 @@ export class LlmSettings extends EventTarget {
     this.f.effort.replaceChildren(...EFFORTS.map(e => new Option(e === 'default' ? 'model default' : e, e)));
     this.f.preset.addEventListener('change', () => this.applyPreset(this.f.preset.value, true));
     dialog.querySelector('[data-act=list]').addEventListener('click', () => this.list());
+    this.f.modelPick.addEventListener('change', () => { if (this.f.modelPick.value) this.f.model.value = this.f.modelPick.value; });
+    this.f.model.addEventListener('input', () => this.syncPick());
     dialog.querySelector('[data-act=save]').addEventListener('click', e => { e.preventDefault(); this.save(); });
     dialog.querySelector('[data-act=clear]').addEventListener('click', e => { e.preventDefault(); this.clear(); });
     dialog.querySelector('[data-act=cancel]').addEventListener('click', () => dialog.close());
@@ -71,6 +73,7 @@ export class LlmSettings extends EventTarget {
 
   applyPreset(id, fill) {
     const p = this.preset(id);
+    this.resetPick();
     if (fill) {
       this.f.baseUrl.value = p.baseUrl;
       this.f.model.value = p.model || '';
@@ -101,13 +104,26 @@ export class LlmSettings extends EventTarget {
     this.status('Listing models…');
     try {
       const ids = await listModels({ kind: p.kind, baseUrl: c.baseUrl, apiKey: c.apiKey, viaServer: c.viaServer && this.serverAvailable });
-      const dl = this.dialog.querySelector('#model-list');
-      dl.replaceChildren(...ids.map(id => new Option(id, id)));
-      this.status(`${ids.length} models found. Pick one in the Model field.`);
-      if (!this.f.model.value && ids.length) this.f.model.value = ids[0];
+      if (!ids.length) { this.resetPick(); this.status('The provider returned no models. Type a model id instead.', true); return; }
+      const pick = this.f.modelPick;
+      pick.replaceChildren(new Option(`Choose one of ${ids.length} models…`, ''), ...ids.map(id => new Option(id, id)));
+      pick.hidden = false;
+      this.syncPick();
+      this.status(`${ids.length} models found. Choose one from the list, or type any id.`);
     } catch (e) {
       this.status(e.message, true);
     }
+  }
+
+  // Select the typed model in the dropdown when it is one of the listed ones.
+  syncPick() {
+    const pick = this.f.modelPick, v = this.f.model.value.trim();
+    pick.value = [...pick.options].some(o => o.value === v) ? v : '';
+  }
+
+  resetPick() {
+    this.f.modelPick.replaceChildren();
+    this.f.modelPick.hidden = true;
   }
 
   save() {

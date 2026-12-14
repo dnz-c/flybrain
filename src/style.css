@@ -209,6 +209,8 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid #3b6597; ou
 .dialog form > label > input, .dialog form > label > select { display: block; width: 100%; margin-top: 3px; }
 .dialog .with-button { display: flex; gap: 6px; margin-top: 3px; }
 .dialog .with-button input { flex: 1; }
+.dialog .model-pick { display: block; width: 100%; margin-top: 6px; }
+.dialog .model-pick[hidden] { display: none; }
 .dialog label.check { display: flex; gap: 8px; align-items: center; color: var(--ink); }
 .dialog form > label.check > input { display: inline-block; width: auto; margin: 0; flex: none; }
 .dialog .preset-note, .dialog .via-note { font-size: 12.5px; margin: 4px 0 0; }
